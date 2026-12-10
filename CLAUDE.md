@@ -28,6 +28,18 @@ Design stage. `probe/SpicyLootRollsProbe/` is a throwaway test addon (see `probe
 - **Rolling:** players with the addon get our roll popup; players without it type `/roll` in chat, and the addon reads that (`CHAT_MSG_SYSTEM`, `RANDOM_ROLL_RESULT`; the probe checks it isn't secret in raids). Both kinds of roll appear in one results view, with the extra info: tier, BIS marks, attendance bonus and the regular highlight.
 - **Test mode is a first-class feature, not an afterthought.** The user can't get a full raid to test with. Every input (roster, loot drops, addon messages, `/roll` lines, officer actions) goes through one set of handlers, so a test scenario can feed in fake events and the real code runs. Scenarios should cover a solo player acting as leader, a fake roster (some regulars, some with BIS marks, some without the addon), fake drops, fake rolls arriving over a few seconds, ties and an overrule. Test data never reaches saved history or sync.
 
+## Trust model (players may edit their SavedVariables or the addon)
+
+Anything a player's own client says about itself can be faked. So:
+
+- **The leader's client is the authority.** It decides results and modifiers from its own data. A player's client only sends a *choice* (BIS / MS / OS / Pass), never a roll number, bonus, attendance or history.
+- **Rolls are real `/roll`s.** Pressing a popup button calls `RandomRoll(1, 100)` on the player's client; the server announces the result in chat (`CHAT_MSG_SYSTEM`), which the leader's client reads. The server makes the number, so nobody can fake it, and players without the addon are read the same way. Only a roll the leader saw in chat *after* the roll opened counts, and only the first per player and roll: re-rolls and rolls with another range are flagged. Fallback if the probe shows roll messages are secret in raids: the leader's client rolls for addon users.
+- **Modifiers come from the leader's data:** attendance the leader's (or a trusted) client recorded, losses and wins from the trusted history, BIS wins in the last 3 months.
+- **BIS lists are a player's claim.** They can't be checked, only made visible: the results show when an item was added to someone's BIS list, and flag additions made after that item dropped or during the raid.
+- **Shared history and attendance:** each entry carries its author's GUID. Others accept an entry only if the author is an officer (guild rank index 0-1, checked in the guild roster at receive time) or the raid leader who ran that raid (recorded by an officer). Entries from anyone else are ignored, so a player who edits their own copy changes only what they see. Entries are append-only, keyed by an ID; a different copy of a known ID is ignored and logged.
+- **Identity:** trust the `CHAT_MSG_ADDON` sender (the server sets it), not a name inside the message; the GUID in the message must match that sender's raid roster GUID.
+- **Untrusted input** as always: `safeText`, range checks, escape `|`. Test-mode data is marked and never synced.
+
 ## WoW Forever facts (verified in game for SKS)
 
 - Interface **16001**, on the **modern retail client**: retail APIs, `SOUNDKIT`, file IDs and textures are all there. Reference: Blizzard's retail UI source (`Gethe/wow-ui-source`).
