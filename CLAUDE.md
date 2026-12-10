@@ -19,6 +19,9 @@ Design stage. `probe/SpicyDKPProbe/` is a throwaway test addon (see `probe/READM
   - **Officers** (guild rank index 0-1, as in SKS At War) can overrule the result.
   - Pugs: no attendance, so no bonus.
 - **Loot history** is shared guild-wide.
+- **Raid loot list:** the addon keeps a list of the items that dropped or were looted this raid. The leader (or an officer) goes through it in the UI and starts a roll for each item, at any time: during the raid or after it.
+- **Rolling:** players with the addon get our roll popup; players without it type `/roll` in chat, and the addon reads that (`CHAT_MSG_SYSTEM`, `RANDOM_ROLL_RESULT`; the probe checks it isn't secret in raids). Both kinds of roll appear in one results view, with the extra info: tier, BIS marks, attendance bonus and the regular highlight.
+- **Test mode is a first-class feature, not an afterthought.** The user can't get a full raid to test with. Every input (roster, loot drops, addon messages, `/roll` lines, officer actions) goes through one set of handlers, so a test scenario can feed in fake events and the real code runs. Scenarios should cover a solo player acting as leader, a fake roster (some regulars, some with BIS marks, some without the addon), fake drops, fake rolls arriving over a few seconds, ties and an overrule. Test data never reaches saved history or sync.
 
 ## WoW Forever facts (verified in game for SKS)
 
