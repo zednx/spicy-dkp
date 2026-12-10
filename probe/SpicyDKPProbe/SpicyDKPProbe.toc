@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Spicy DKP Probe
+## Notes: Test addon for Spicy DKP: logs which addon messages and loot APIs work. Not for release.
+## Author: zednx
+## Version: 0.0.1
+## SavedVariables: SpicyDKPProbeDB
+
+SpicyDKPProbe.lua

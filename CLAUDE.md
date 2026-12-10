@@ -1,0 +1,73 @@
+# Spicy DKP: working notes for Claude
+
+A WoW Forever addon (interface 16001) for running guild raid loot. The third "Spicy" addon by **zednx**, after Spicy Kill Streaks (`zednx/spicy-kill-streaks`, SKS) and Spicy Side Quests (`zednx/spicy-side-quests`, SSQ). It should look and feel like them; copy code from them (attach both read-only).
+
+## Status
+
+Design stage. `probe/SpicyDKPProbe/` is a throwaway test addon (see `probe/README.md`) that logs which addon messages and loot APIs work. **Wait for its results before building on any loot API.** The addon itself isn't started.
+
+## Decisions so far
+
+- **Loot order:** BIS → MS → OS → Disenchant, a roll within each tier. With pugs, mostly MS → OS; BIS is then a note ("BIS for X"), not a hard rule.
+- **Despite the name, no points system** (yet): the order above plus rolls. Ask before adding DKP points.
+- **BIS lists:** each player marks their own BIS items; the lists sync to the guild.
+- **Master loot**, run by the **raid leader**. Our own roll popup (BIS / MS / OS / DE / Pass) the leader can start for an item.
+- **Weighting for regular raiders:** wanted, not designed. Open: what counts as regular (attendance the addon tracks, or a rank/list), what it changes (roll bonus, tie-break, tier priority), and whether pugs get none.
+- **Loot history** is shared guild-wide.
+
+## WoW Forever facts (verified in game for SKS)
+
+- Interface **16001**, on the **modern retail client**: retail APIs, `SOUNDKIT`, file IDs and textures are all there. Reference: Blizzard's retail UI source (`Gethe/wow-ui-source`).
+- `COMBAT_LOG_EVENT_UNFILTERED` is **blocked** for addons.
+- Some values are **secret** in combat or in some content: check `issecretvalue` before comparing them or doing arithmetic on them.
+- Addon messages: party, guild and whisper work outside instances; battlegrounds and arenas lock them all (result 11). **Raid instances: not verified** (the probe tests it).
+- Characters have a family name: `UnitName("player")` can differ from the addon-message sender. Messages carry the sender's GUID.
+- Loot rules and loot APIs (`GetLootInfo`, `LOOT_OPENED`, master loot, `START_LOOT_ROLL`, `ENCOUNTER_LOOT_RECEIVED`, `C_LootHistory`, trade events): **not verified** (the probe tests them).
+- `.toc` files must be UTF-8 **without a BOM**.
+
+## Look and vibe (copy from SKS)
+
+Two themes; picking one restyles everything at once (open windows, popups, the setup):
+- **Classic WoW** (default): WoW's own frames and fonts. From SKS `UI.lua`: `DIALOG_BACKDROP`, `TOOLTIP_BACKDROP`, `paint()`, `inLook()`, `headFont()`. Windows: `UI-DialogBox-Background-Dark` + `UI-DialogBox-Border` (edge 32, insets 11). Cards: `UI-Tooltip-Background` + `UI-Tooltip-Border` (edge 16). Headings gold Friz `{1, 0.82, 0}` at ~0.66× the Bangers size, with a shadow. Edges grey `{0.6, 0.6, 0.6}`, gold when highlighted. Buttons are Blizzard templates (`skin.native`).
+- **Modern** (saved as `"spicy"`): flat and warm. Palette (SKS `UI.lua` `COLORS`, SSQ `Theme.lua` `spicy`):
+
+```lua
+bg     = { 0.086, 0.071, 0.059 }  -- window
+panel  = { 0.125, 0.10, 0.085 }   -- cards, buttons
+field  = { 0.07, 0.06, 0.05 }     -- inputs
+border = { 0.29, 0.24, 0.20 }     -- 1px WHITE8X8 edges
+accent = { 0.91, 0.33, 0.16 }     -- chilli orange
+gold   = { 0.95, 0.76, 0.31 }     -- headings, highlights
+text   = { 0.93, 0.90, 0.87 }
+muted  = { 0.66, 0.61, 0.56 }
+on     = { 0.35, 1, 0.48 }        -- toggles on
+-- SSQ title bar: gradient {0.23,0.06,0.05} -> {0.15,0.08,0.19}, orange line under it
+```
+
+- Headings: Bangers (`Media/Fonts/Bangers.ttf`, OFL, ship its licence), category names in capitals. Body: WoW's default font (Modern may use `Fonts\ARIALN.TTF` on Latin locales).
+- Logo and icon: the chilli (`Media/Chilli.tga`, also the `.toc` `IconTexture`); `tools/make_art.py` draws the logo tile.
+- Patterns: a settings window with a left menu of grouped pages (each with a tint and a 64×64 white line icon, `tools/make_icons.js`); a first-run setup, re-runnable from Home; a "New in X.Y" popup and a Patch notes page (`PatchNotes.lua`, `{ area, line }` entries, `new` / `fixed`); a minimap button and a slash command; every page also in Options > AddOns (`ui.registerSettings`). Ace3 (AceDB, AceConsole, AceGUI, AceConfig) in `libs/`, unchanged.
+- **Per-character data by GUID in `db.global`**, not `db.char` (AceDB keys `db.char` by first name and realm, which family names break).
+
+## Tooling to copy
+
+- `tests/ui_smoke.lua` (SKS): fake WoW API running the real addon and Ace3 headless, driving every page. `lua5.1 tests/ui_smoke.lua <AddonFolder>`; CI runs it.
+- `tools/preview/` (`scene.lua` → JSON, `render.js`, `shot.js`, `serve.js` on localhost:5174): check every UI change and send the user screenshots. WoW's fonts go in `tools/preview/fonts/` (git-ignored, **never commit**); Marcellus (`fonts-free/`, OFL) stands in.
+- CI: `test.yml` (Lua syntax, smoke test, versions agree, no BOM) and `release.yml` (GitHub Release, CurseForge, Discord). **Pin Actions to commit SHAs.**
+- Scripts: `check-release.sh`, `curseforge-upload.sh`, `discord-post.sh` (`DISCORD_WEBHOOK` secret), `sync-local.ps1` (AddOns folder from `.env`), `release.ps1 major|minor|patch [-DryRun]`. The `.ps1` scripts are for **Windows PowerShell 5.1**: no `&&`, nothing PowerShell 7-only.
+
+## Rules
+
+- **Versioning:** semver (patch = fixes, minor = features, major = saved data or sync format breaks). Bump the `.toc` and the Lua `VERSION`, add CHANGELOG and PatchNotes sections. Claude can't push tags; the user releases with `.\scripts\release.ps1 <level>`.
+- **Untrusted input:** everything from `CHAT_MSG_ADDON` goes through `safeText` and range checks; escape `|` before showing it.
+- **Sharing** respects the user's switches: nothing is sent while sharing is off.
+- **No personal details** (character or account names) in code, comments or commits. Exception: the credit "Spicy Bubbletea" in About and the docs.
+- **Approved mockups:** build every element (fonts, icons, samples, badges, spacing); compare element by element before saying it's done.
+- **Lua 5.1:** at most 200 locals per main chunk; group helpers in tables.
+- **No network access** in the addon or scripts, apart from the CI uploads and posts.
+- **Licence:** GPL-2.0.
+- **Discord:** add a Spicy DKP category (releases, chat, bugs and ideas forums) to the user's server. SpicyBot posts through a Network secret for `discord.com` (send `Authorization: Bot dummy`). Never print the token or webhook links; show the user a post before sending it.
+
+## About the user
+
+Mostly codes in React Native/Expo/TypeScript; Windows 11 for gaming (CachyOS at times). Prefers short answers and small steps they can check. Values privacy; no bloat.
