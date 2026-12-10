@@ -1,0 +1,123 @@
+name: release
+
+# Push a tag like v1.0.0 to publish a GitHub Release with:
+#   SpicyLootRolls-vX.Y.Z.zip   the addon (upload this one to CurseForge)
+#   SHA256SUMS.txt
+# and upload the zip to CurseForge when the CF_API_KEY secret and CF_PROJECT_ID variable are set,
+# and post the changes to Discord when the DISCORD_WEBHOOK secret is set.
+# The zip gets a GitHub build attestation, so anyone can check it was built here from this
+# repo's source: gh attestation verify <file> --repo zednx/spicy-loot-rolls
+#
+# Run it manually (Actions -> release -> Run workflow) for a dry run: same checks and zip,
+# uploaded as a workflow artifact, nothing published.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false # the token is only used by the publish step
+          fetch-depth: 0 # tags, for the version check
+
+      - name: Work out the version and check it
+        id: v
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"
+          else v=$(sed -n 's/^## Version: *//p' SpicyLootRolls/SpicyLootRolls.toc | tr -d '\r'); fi
+          # Only plain X.Y.Z versions; anything else stops the release before it is used anywhere.
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Bad version '$v'"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          scripts/check-release.sh "$v"
+
+      - name: Syntax check
+        run: |
+          sudo apt-get update && sudo apt-get install -y lua5.1
+          luac5.1 -p SpicyLootRolls/*.lua
+
+      - name: Build the zip
+        env:
+          v: ${{ steps.v.outputs.version }}
+        run: |
+          mkdir -p dist
+          zip -rq "dist/SpicyLootRolls-v$v.zip" SpicyLootRolls
+          unzip -l "dist/SpicyLootRolls-v$v.zip"
+          (cd dist && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: dist/*.zip
+
+      - name: Release notes
+        env:
+          v: ${{ steps.v.outputs.version }}
+        run: |
+          awk -v want="## v$v" '$0==want{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          cat >> notes.md <<'EOF'
+
+          ---
+          **Install:** download `SpicyLootRolls-v*.zip`, extract it into `World of Warcraft/_forever_/Interface/AddOns/`, then restart the game.
+
+          Built by GitHub Actions from this tag's source. To check: `gh attestation verify <file> --repo zednx/spicy-loot-rolls`
+          EOF
+          cat notes.md
+
+      - name: Publish GitHub Release
+        id: publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # If the release already exists (re-pushed tag), refresh the files but don't upload to CurseForge again.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            echo "existed=true" >> "$GITHUB_OUTPUT"
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "Spicy Loot Rolls $GITHUB_REF_NAME" --notes-file notes.md
+          fi
+
+      - name: Upload to CurseForge
+        if: github.ref_type == 'tag' && steps.publish.outputs.existed != 'true'
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          # The project id is not secret, but accept it as a secret too
+          CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID || secrets.CF_PROJECT_ID }}
+          CF_GAME_VERSIONS: ${{ vars.CF_GAME_VERSIONS }}
+          v: ${{ steps.v.outputs.version }}
+        run: |
+          missing=""
+          [ -z "$CF_API_KEY" ] && missing="the CF_API_KEY secret"
+          [ -z "$CF_PROJECT_ID" ] && missing="${missing:+$missing and }CF_PROJECT_ID (a variable or a secret)"
+          if [ -n "$missing" ]; then
+            echo "::warning::Skipping the CurseForge upload: $missing is not set in this repo's Settings -> Secrets and variables -> Actions."
+            exit 0
+          fi
+          case "$CF_PROJECT_ID" in *[!0-9]*) echo "::error::CF_PROJECT_ID must be the numeric project id, not '$CF_PROJECT_ID'"; exit 1;; esac
+          scripts/curseforge-upload.sh "dist/SpicyLootRolls-v$v.zip" "$v" notes.md
+
+      - name: Post to Discord
+        if: github.ref_type == 'tag' && steps.publish.outputs.existed != 'true'
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          v: ${{ steps.v.outputs.version }}
+        run: |
+          awk -v want="## v$v" '$0==want{f=1;next} /^## /{f=0} f' CHANGELOG.md > changes.md
+          scripts/discord-post.sh "Spicy Loot Rolls v$v" "https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" changes.md \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/docs/logo-400.png"
+
+      - name: Upload dry-run zip
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dry-run
+          path: dist/

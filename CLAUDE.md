@@ -4,7 +4,17 @@ A WoW Forever addon (interface 16001) for running guild raid loot. The third "Sp
 
 ## Status
 
-Design stage. `probe/SpicyLootRollsProbe/` is a throwaway test addon (see `probe/README.md`) that logs which addon messages and loot APIs work. **Wait for its results before building on any loot API.** The addon itself isn't started.
+v0.1.0, first test build. The probe (`probe/SpicyLootRollsProbe/`, see `probe/README.md`) still has to confirm in a real raid: addon messages, master-loot APIs, roll text, the murloc sound path.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `SpicyLootRolls/` | The addon (only this folder ships). Load order in the `.toc`: `Core.lua` (`ns.core`: saved data via AceDB, events, signals `changed`/`roll`/`popup`, roster, officers, addon messages with the sender's GUID first, slash commands), `Sounds.lua` (`ns.sounds`: the sound library and the moments), `Rules.lua` (`ns.rules`: tiers, armor, slots, modifiers, ranking), `History.lua` (`ns.history`: loot history, attendance, BIS lists, guild sync), `Rolls.lua` (`ns.rolls`: the session, loot capture, addon check, rolls, rounds, results, award), `Theme.lua` (`ns.theme`: Classic WoW / Modern controls and windows), `UI.lua` (`ns.ui`: every window, minimap button), `Derby.lua` (`ns.derby`), `Test.lua` (`ns.testMode`, `ns.test`: the fake raid and scenarios), `PatchNotes.lua`. `libs/` is LibStub, CallbackHandler and AceDB (unchanged). |
+| `tests/smoke.lua` | Headless smoke test: fake WoW API (from SKS), the real addon, every window in both looks, every test scenario, a real solo roll, message checks. `lua5.1 tests/smoke.lua SpicyLootRolls` (CI runs it). |
+| `tools/preview/` | The windows outside the game (see its README): `node tools/preview/serve.js` (localhost:5174) and `node tools/preview/shot.js <screen> [out.png]` (screens: `raid`, `loot`, `control`, `results`, `popup`, `bis`, `history`, `settings`, `news`, `popup:lock`, `results:tie`, `results:pug`, `derby`, `derby:end`; `@modern` for the Modern look). `scene.lua` runs the addon in the smoke test's fake WoW. **Use it to check a UI change before saying it's done.** |
+| `scripts/` | `check-release.sh`, `curseforge-upload.sh`, `discord-post.sh` (CI), `sync-local.ps1` (copies the addon into the AddOns folder from `.env`) and `release.ps1 major\|minor\|patch [-DryRun]` (Windows PowerShell 5.1: no `&&`). |
+| `probe/` | The in-game API probe (`/slrtest`). |
 
 ## Decisions so far
 
@@ -71,13 +81,6 @@ on     = { 0.35, 1, 0.48 }        -- toggles on
 - Logo and icon: the chilli (`Media/Chilli.tga`, also the `.toc` `IconTexture`); `tools/make_art.py` draws the logo tile.
 - Patterns: a settings window with a left menu of grouped pages (each with a tint and a 64×64 white line icon, `tools/make_icons.js`); a first-run setup, re-runnable from Home; a "New in X.Y" popup and a Patch notes page (`PatchNotes.lua`, `{ area, line }` entries, `new` / `fixed`); a minimap button and a slash command; every page also in Options > AddOns (`ui.registerSettings`). Ace3 (AceDB, AceConsole, AceGUI, AceConfig) in `libs/`, unchanged.
 - **Per-character data by GUID in `db.global`**, not `db.char` (AceDB keys `db.char` by first name and realm, which family names break).
-
-## Tooling to copy
-
-- `tests/ui_smoke.lua` (SKS): fake WoW API running the real addon and Ace3 headless, driving every page. `lua5.1 tests/ui_smoke.lua <AddonFolder>`; CI runs it.
-- `tools/preview/` (`scene.lua` → JSON, `render.js`, `shot.js`, `serve.js` on localhost:5174): check every UI change and send the user screenshots. WoW's fonts go in `tools/preview/fonts/` (git-ignored, **never commit**); Marcellus (`fonts-free/`, OFL) stands in.
-- CI: `test.yml` (Lua syntax, smoke test, versions agree, no BOM) and `release.yml` (GitHub Release, CurseForge, Discord). **Pin Actions to commit SHAs.**
-- Scripts: `check-release.sh`, `curseforge-upload.sh`, `discord-post.sh` (`DISCORD_WEBHOOK` secret), `sync-local.ps1` (AddOns folder from `.env`), `release.ps1 major|minor|patch [-DryRun]`. The `.ps1` scripts are for **Windows PowerShell 5.1**: no `&&`, nothing PowerShell 7-only.
 
 ## Rules
 

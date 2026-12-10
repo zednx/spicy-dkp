@@ -1,3 +1,5 @@
 .env
 tools/preview/fonts/
 node_modules/
+tools/preview/.cache/
+tools/preview/shots/
