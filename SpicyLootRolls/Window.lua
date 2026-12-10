@@ -756,6 +756,12 @@ end
 core.listen("changed", win.refresh)
 core.listen("roll", win.refresh)
 
+-- After a resize: every page is built again at the new width
+function win.relayout()
+  for id, p in pairs(built) do p.content:Hide(); built[id] = nil end
+  if current then win.show(current, true) end
+end
+
 function win.startRoll(index)
   rolls.start(index)
   if rolls.current then ns.ui.open("control"); ns.ui.open("results") end
@@ -772,7 +778,11 @@ function win.build()
   core.db.profile.window = saved
   frame = CreateFrame("Frame", "SpicyLootRollsWindow", UIParent, "BackdropTemplate")
   win.frame = frame
-  frame:SetSize(WIN_W, WIN_H)
+  frame:SetSize(saved.width or WIN_W, saved.height or WIN_H)
+  -- resizable from the bottom-right corner (the menu needs 640 high)
+  frame:SetResizable(true)
+  if frame.SetResizeBounds then frame:SetResizeBounds(760, 640, 1600, 1200)
+  elseif frame.SetMinResize then frame:SetMinResize(760, 640); frame:SetMaxResize(1600, 1200) end
   frame:SetScale(WIN_SCALE)
   if saved.point then frame:SetPoint(saved.point, UIParent, saved.point, saved.x or 0, saved.y or 0) else frame:SetPoint("CENTER") end
   frame:SetFrameStrata("HIGH")
@@ -887,4 +897,20 @@ function win.build()
   scroll.thumb = frame:CreateTexture(nil, "OVERLAY")
   scroll.thumb:SetWidth(4)
   scroll.thumb:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.7)
+
+  -- The resize grip: drag the corner; the pages are laid out again for the new width
+  local grip = CreateFrame("Button", nil, frame)
+  grip:SetSize(18, 18)
+  grip:SetPoint("BOTTOMRIGHT", -3, 3)
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  grip:SetScript("OnMouseDown", function() K.closePopup(); frame:StartSizing("BOTTOMRIGHT") end)
+  grip:SetScript("OnMouseUp", function()
+    frame:StopMovingOrSizing()
+    saved.width, saved.height = frame:GetSize()
+    local point, _, _, x, y = frame:GetPoint()
+    saved.point, saved.x, saved.y = point, x, y
+    win.relayout()
+  end)
 end

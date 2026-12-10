@@ -372,6 +372,12 @@ local function allPages(when)
   end
 end
 step("main window: every page, empty", function() allPages("empty") end)
+step("main window: resizing lays the page out again", function()
+  ns.window.show("home")
+  ns.window.frame:SetSize(1200, 900)
+  ns.window.relayout()
+  assert(ns.window.current == "home")
+end)
 
 step("slash commands", function()
   for _, cmd in ipairs({ "", "help", "history", "settings", "news", "bis", "bis item:19145", "add item:16853", "theme", "theme", "minimap", "minimap" }) do
