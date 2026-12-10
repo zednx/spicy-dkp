@@ -34,7 +34,7 @@ Design stage. `probe/SpicyLootRollsProbe/` is a throwaway test addon (see `probe
 **"It is what it is."** The addon makes handing out loot frictionless and fair-feeling, so there's no heated discussion in raid. Keep it simple; don't build anti-cheat machinery. Cheap, natural safeguards only:
 
 - The raid leader's addon works out results and modifiers from its own data; players' addons only send a choice (BIS / MS / OS / Pass).
-- Rolls are real `/roll`s (popup buttons call `RandomRoll(1, 100)`; the leader's addon reads the result from chat), so the server makes the number. Fallback if the probe shows roll messages are secret in raids: the leader's addon rolls for addon users.
+- Rolls are real `/roll`s (popup buttons call `RandomRoll(1, 100)`; the leader's addon reads the result from chat), so the server makes the number. The leader counts only a player's first 1-100 roll after the roll opened, read from `CHAT_MSG_SYSTEM` (a faked line typed in raid chat arrives as a different event), and never a number sent in an addon message. Fallback if the probe shows roll messages are secret in raids: the leader's addon rolls for addon users.
 - Shared history and attendance are taken from officers and the raid leader only, so someone editing their own saved data changes only what they see.
 - Trust the `CHAT_MSG_ADDON` sender, not a name inside the message. Untrusted input as always: `safeText`, range checks, escape `|`. Test-mode data never syncs.
 
