@@ -1,23 +1,23 @@
-# Spicy DKP: working notes for Claude
+# Spicy Loot Rolls: working notes for Claude
 
 A WoW Forever addon (interface 16001) for running guild raid loot. The third "Spicy" addon by **zednx**, after Spicy Kill Streaks (`zednx/spicy-kill-streaks`, SKS) and Spicy Side Quests (`zednx/spicy-side-quests`, SSQ). It should look and feel like them; copy code from them (attach both read-only).
 
 ## Status
 
-Design stage. `probe/SpicyDKPProbe/` is a throwaway test addon (see `probe/README.md`) that logs which addon messages and loot APIs work. **Wait for its results before building on any loot API.** The addon itself isn't started.
+Design stage. `probe/SpicyLootRollsProbe/` is a throwaway test addon (see `probe/README.md`) that logs which addon messages and loot APIs work. **Wait for its results before building on any loot API.** The addon itself isn't started.
 
 ## Decisions so far
 
 - **Loot order:** BIS → MS → OS → Disenchant, a roll within each tier. With pugs, mostly MS → OS; BIS is then a note ("BIS for X"), not a hard rule.
-- **Despite the name, no points system** (yet): the order above plus rolls. Ask before adding DKP points.
+- **No points system:** the order above plus rolls (and the roll modifiers below). The addon was first called Spicy DKP; renamed Spicy Loot Rolls.
 - **BIS lists:** each player marks their own BIS items; the lists sync to the guild.
 - **Master loot**, run by the **raid leader**. Our own roll popup (BIS / MS / OS / DE / Pass) the leader can start for an item.
-- **Regular raiders get weighting:**
-  - **Regular** means attendance the addon tracks: the raid leader's addon records who is in the raid; the record syncs with the loot history.
-  - **Small roll bonus:** proposed default +1 per raid attended in the last 4 weeks, max +5. The leader can change both numbers.
-  - **Highlight:** regulars stand out in the roll popup and the results.
-  - **Officers** (guild rank index 0-1, as in SKS At War) can overrule the result.
-  - Pugs: no attendance, so no bonus.
+- **Roll modifiers:** the leader switches each on or off per session (raid night); shown on every roll as a breakdown (e.g. `+5 regular · +10 bad luck · −5 tax`):
+  - **Regular bonus: +5** for regular raiders (attendance the addon tracks; the raid leader's addon records who is in the raid, and the record syncs with the loot history). Regulars are also highlighted in the popup and the results.
+  - **Bad luck protection: +5** for each earlier roll on the same item that the player lost. Proposed: counted by item ID from the shared loot history, reset once they win it.
+  - **Winner tax: −5** for every item the player has already won that night.
+  - Pugs have no attendance or history, so they get none of these.
+- **Officers** (guild rank index 0-1, as in SKS At War) can overrule the result; the history notes who did it.
 - **Loot history** is shared guild-wide.
 - **One BIS per slot per raid:** once a player wins an item as BIS, BIS is locked for them on that slot (e.g. Chest) for the rest of that raid. The popup disables the BIS button and says why; for players rolling with `/roll` in chat, the results flag it for the leader. In **later raids** they may roll BIS on that slot again, but the results flag an earlier BIS win for that slot **within the last 3 months** ("Won a BIS Chest on 3 Dec") and the suggested order puts them after players with nothing flagged, like the armor flag. It may be an honest mistake, so it's highlighted for the leader, not blocked. The BIS-win history per player and slot comes from the shared loot history.
 - **Chat rounds, only for players without the addon:** addon users answer BIS / MS / OS / Pass in the popup straight away, any time while the roll is open. For players without the addon, the leader runs chat rounds (BIS, then MS, then OS); a `/roll` typed in chat counts for the round that's open. Popup answers and chat rolls end up in one result; the highest tier with any roll decides. With everyone on the addon, no rounds are needed.
@@ -79,7 +79,7 @@ on     = { 0.35, 1, 0.48 }        -- toggles on
 - **Lua 5.1:** at most 200 locals per main chunk; group helpers in tables.
 - **No network access** in the addon or scripts, apart from the CI uploads and posts.
 - **Licence:** GPL-2.0.
-- **Discord:** add a Spicy DKP category (releases, chat, bugs and ideas forums) to the user's server. SpicyBot posts through a Network secret for `discord.com` (send `Authorization: Bot dummy`). Never print the token or webhook links; show the user a post before sending it.
+- **Discord:** add a Spicy Loot Rolls category (releases, chat, bugs and ideas forums) to the user's server. SpicyBot posts through a Network secret for `discord.com` (send `Authorization: Bot dummy`). Never print the token or webhook links; show the user a post before sending it.
 
 ## About the user
 

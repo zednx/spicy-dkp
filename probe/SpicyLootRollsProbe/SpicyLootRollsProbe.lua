@@ -1,12 +1,12 @@
--- Spicy DKP Probe: a throwaway test addon. It logs which addon-message
--- channels and loot APIs work on WoW Forever, so Spicy DKP can be designed
--- around what is really there. Everything goes to SpicyDKPProbeDB.log
--- (WTF/Account/<account>/SavedVariables/SpicyDKPProbe.lua after /reload or logout).
+-- Spicy Loot Rolls Probe: a throwaway test addon. It logs which addon-message
+-- channels and loot APIs work on WoW Forever, so Spicy Loot Rolls can be designed
+-- around what is really there. Everything goes to SpicyLootRollsProbeDB.log
+-- (WTF/Account/<account>/SavedVariables/SpicyLootRollsProbe.lua after /reload or logout).
 --
 -- It never hands out loot, never rolls and never sends chat: only addon messages
--- with this test prefix, and only when you type /dkptest or enter combat.
+-- with this test prefix, and only when you type /slrtest or enter combat.
 
-local PREFIX = "SDKPProbe"
+local PREFIX = "SLRProbe"
 local MAX_LOG = 800
 local f = CreateFrame("Frame")
 local P = {}
@@ -35,12 +35,12 @@ function P.log(...)
   local parts = {}
   for i = 1, select("#", ...) do parts[#parts + 1] = show((select(i, ...))) end
   local line = context() .. " " .. table.concat(parts, " ")
-  local db = SpicyDKPProbeDB
+  local db = SpicyLootRollsProbeDB
   if db then
     db.log[#db.log + 1] = line
     while #db.log > MAX_LOG do table.remove(db.log, 1) end
   end
-  if P.verbose then print("|cffe85429DKPProbe|r " .. line) end
+  if P.verbose then print("|cffe85429SLRProbe|r " .. line) end
 end
 
 -- Call fn, log its results or its error, never break the addon.
@@ -128,14 +128,14 @@ local lastCombatPing = 0
 
 f:SetScript("OnEvent", function(_, ev, ...)
   if ev == "PLAYER_LOGIN" then
-    SpicyDKPProbeDB = SpicyDKPProbeDB or {}
-    SpicyDKPProbeDB.log = SpicyDKPProbeDB.log or {}
+    SpicyLootRollsProbeDB = SpicyLootRollsProbeDB or {}
+    SpicyLootRollsProbeDB.log = SpicyLootRollsProbeDB.log or {}
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
       P.try("RegisterAddonMessagePrefix", C_ChatInfo.RegisterAddonMessagePrefix, PREFIX)
     end
     P.log("=== login, client", (GetBuildInfo()), "issecretvalue", type(issecretvalue))
     if P.missingEvents then P.log("unknown events:", P.missingEvents) end
-    print("|cffe85429Spicy DKP Probe|r loaded. /dkptest for help.")
+    print("|cffe85429Spicy Loot Rolls Probe|r loaded. /slrtest for help.")
     return
   end
   if ev == "CHAT_MSG_ADDON" then
@@ -184,24 +184,24 @@ end)
 
 -- Slash command ------------------------------------------------------------
 
-SLASH_SPICYDKPPROBE1 = "/dkptest"
-SlashCmdList.SPICYDKPPROBE = function(arg)
+SLASH_SPICYLOOTROLLSPROBE1 = "/slrtest"
+SlashCmdList.SPICYLOOTROLLSPROBE = function(arg)
   arg = (arg or ""):lower()
-  if arg == "msg" then P.send("manual") print("Sent. Answers arrive in a second: /dkptest last")
-  elseif arg == "loot" then P.lootMethod() P.lootWindow() print("Logged loot info: /dkptest last")
-  elseif arg == "all" then P.log("--- all") P.lootMethod() P.send("manual") print("Logged: /dkptest last")
+  if arg == "msg" then P.send("manual") print("Sent. Answers arrive in a second: /slrtest last")
+  elseif arg == "loot" then P.lootMethod() P.lootWindow() print("Logged loot info: /slrtest last")
+  elseif arg == "all" then P.log("--- all") P.lootMethod() P.send("manual") print("Logged: /slrtest last")
   elseif arg == "last" then
-    local log = SpicyDKPProbeDB.log
+    local log = SpicyLootRollsProbeDB.log
     for i = math.max(1, #log - 14), #log do print(log[i]) end
   elseif arg == "verbose" then P.verbose = not P.verbose print("Verbose:", P.verbose)
-  elseif arg == "clear" then SpicyDKPProbeDB.log = {} print("Log cleared.")
+  elseif arg == "clear" then SpicyLootRollsProbeDB.log = {} print("Log cleared.")
   else
-    print("|cffe85429Spicy DKP Probe|r", #SpicyDKPProbeDB.log, "lines logged.")
-    print("/dkptest all - log loot APIs and send test messages")
-    print("/dkptest msg - send test messages only")
-    print("/dkptest loot - log the open loot window")
-    print("/dkptest last - show the last 15 lines")
-    print("/dkptest verbose - print every line as it's logged")
-    print("/dkptest clear - empty the log")
+    print("|cffe85429Spicy Loot Rolls Probe|r", #SpicyLootRollsProbeDB.log, "lines logged.")
+    print("/slrtest all - log loot APIs and send test messages")
+    print("/slrtest msg - send test messages only")
+    print("/slrtest loot - log the open loot window")
+    print("/slrtest last - show the last 15 lines")
+    print("/slrtest verbose - print every line as it's logged")
+    print("/slrtest clear - empty the log")
   end
 end

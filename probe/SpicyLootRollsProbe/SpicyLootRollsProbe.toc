@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Spicy Loot Rolls Probe
+## Notes: Test addon for Spicy Loot Rolls: logs which addon messages and loot APIs work. Not for release.
+## Author: zednx
+## Version: 0.0.1
+## SavedVariables: SpicyLootRollsProbeDB
+
+SpicyLootRollsProbe.lua
