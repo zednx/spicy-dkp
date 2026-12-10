@@ -12,7 +12,12 @@ Design stage. `probe/SpicyDKPProbe/` is a throwaway test addon (see `probe/READM
 - **Despite the name, no points system** (yet): the order above plus rolls. Ask before adding DKP points.
 - **BIS lists:** each player marks their own BIS items; the lists sync to the guild.
 - **Master loot**, run by the **raid leader**. Our own roll popup (BIS / MS / OS / DE / Pass) the leader can start for an item.
-- **Weighting for regular raiders:** wanted, not designed. Open: what counts as regular (attendance the addon tracks, or a rank/list), what it changes (roll bonus, tie-break, tier priority), and whether pugs get none.
+- **Regular raiders get weighting:**
+  - **Regular** means attendance the addon tracks: the raid leader's addon records who is in the raid; the record syncs with the loot history.
+  - **Small roll bonus:** proposed default +1 per raid attended in the last 4 weeks, max +5. The leader can change both numbers.
+  - **Highlight:** regulars stand out in the roll popup and the results.
+  - **Officers** (guild rank index 0-1, as in SKS At War) can overrule the result.
+  - Pugs: no attendance, so no bonus.
 - **Loot history** is shared guild-wide.
 
 ## WoW Forever facts (verified in game for SKS)
