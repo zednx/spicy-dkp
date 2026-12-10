@@ -81,9 +81,30 @@ local function setup(scenario)
     store.bis[byName[n].guid] = { name = n, t = now, items = { [ITEMS.robe] = now } }
   end
   test.store = store
+  -- three earlier raids, a week apart
+  local function raiders(n)
+    local t = {}
+    for i = 1, math.min(n, #roster) do t[roster[i].guid] = { name = roster[i].name, class = roster[i].class } end
+    return t
+  end
+  local function won(id, winner, tier, total)
+    local w = winner and byName[winner]
+    return { item = "item:" .. id, status = w and "done" or "de", winnerName = w and w.name, winnerClass = w and w.class,
+      tier = tier, total = total }
+  end
+  test.raids = {}
+  for week, list in ipairs({
+    { won(16815, "Nyra", "BIS", 91), won(16853, "Brannoc", "MS", 77), won(18820, "Ozzle", "MS", 64), won(17065) },
+    { won(ITEMS.robe, "Ozzle", "MS", 83), won(16805, "Tamsin", "OS", 52), won(17073, "Grisk", "BIS", 95) },
+    { won(ITEMS.robe, "Tamsin", "MS", 71), won(18820, "Juniper", "MS", 66), won(16853), won(16815, "Lirael", "OS", 40) },
+  }) do
+    local t = now - week * 7 * rules.DAY
+    table.insert(test.raids, { date = core.today(t), start = t - 3 * 3600, last = t, zone = week == 2 and "Onyxia's Lair" or "Molten Core",
+      raiders = raiders(week == 2 and 14 or 20 - week), items = list })
+  end
   test.session = {
     date = core.today(), start = now - 3600, last = now, items = {}, seen = {}, wins = {}, bisWins = {},
-    mods = { regular = true, badluck = true, tax = scenario == "regular" },
+    mods = { regular = true, badluck = true, tax = scenario == "regular" }, zone = "Molten Core", raiders = raiders(20),
   }
   local s = test.session
   local function item(id, source, status, winner, tier)
@@ -151,7 +172,7 @@ function testMode.stop(quiet)
   test.timers = (test.timers or 0) + 1 -- cancels pending fake answers
   ns.rolls.current, ns.rolls.incoming = nil, nil
   ns.rolls.addonUsers = {}
-  for _, key in ipairs({ "control", "results", "popup", "loot" }) do ns.ui.close(key) end
+  for _, key in ipairs({ "control", "results", "popup" }) do ns.ui.close(key) end
   if not quiet then core.chat("Test mode off.") end
   core.fire("popup")
   core.fire("changed")

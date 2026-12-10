@@ -6,7 +6,7 @@ Raid loot for your guild on WoW Forever: BIS → MS → OS → Disenchant with r
 
 Copy `SpicyLootRolls/` into `World of Warcraft/_forever_/Interface/AddOns/` and restart the game, then:
 
-- `/slr` opens the loot list; `/slr help` lists the commands.
+- `/slr` (or the minimap chilli) opens the window: the Home page explains how it all works. `/slr help` lists the commands.
 - `/slr test rolls` runs a fake raid so you can try everything solo (`solo`, `rolls`, `tie`, `lock`, `pug`, `regular`, `derby`; `/slr test stop` ends it). Nothing is saved or shared in test mode.
 
 ## Development

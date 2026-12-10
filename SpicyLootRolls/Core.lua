@@ -30,6 +30,7 @@ local DEFAULTS = {
     attendance = {}, -- "YYYY-MM-DD" -> { [guid] = true }
     bis = {}, -- guid -> { name, t, items = { [itemID] = addedTime } }
     session = nil, -- tonight's raid (see Rolls.lua)
+    raids = {}, -- earlier raids, newest first (rolls.archive)
     seenVersion = nil,
   },
 }
@@ -334,27 +335,28 @@ SlashCmdList.SPICYLOOTROLLS = function(arg)
   local cmd, rest = arg:match("^%s*(%S*)%s*(.-)%s*$")
   cmd = (cmd or ""):lower()
   local ui, rolls, test = ns.ui, ns.rolls, ns.testMode
-  if cmd == "" or cmd == "loot" then ui.open("loot")
+  if cmd == "" then ns.window.toggle()
+  elseif ui.PAGES[cmd] and cmd ~= "bis" and cmd ~= "test" then ui.open(cmd)
   elseif cmd == "bis" then
     if rest ~= "" then ns.history.addMyBis(rest) end
     ui.open("bis")
   elseif cmd == "add" then
     if not rolls.addItem(rest, "added by hand") then core.chat("Shift-click an item into the command: /slr add [item]") end
     ui.open("loot")
-  elseif cmd == "history" then ui.open("history")
-  elseif cmd == "settings" or cmd == "options" then ui.open("settings")
-  elseif cmd == "news" then ui.open("news")
-  elseif cmd == "test" then test.start(rest ~= "" and rest:lower() or "solo")
+  elseif cmd == "options" then ui.open("settings")
+  elseif cmd == "test" then
+    if rest == "" then ui.open("test") else test.start(rest:lower()) end
   elseif cmd == "newraid" then rolls.newSession(true) ui.open("loot")
   elseif cmd == "minimap" then
     core.db.profile.minimap.hide = not core.db.profile.minimap.hide
     ui.updateMinimap()
   elseif cmd == "theme" then ui.setTheme(core.db.profile.theme == "spicy" and "classic" or "spicy")
   else
-    core.chat("/slr - the raid loot list")
+    core.chat("/slr - the Spicy Loot Rolls window")
+    core.chat("/slr loot - tonight's loot list")
     core.chat("/slr bis [item] - your BIS list")
     core.chat("/slr add [item] - add an item to the loot list")
-    core.chat("/slr history - loot history")
+    core.chat("/slr raids, /slr history, /slr raiders - the records")
     core.chat("/slr test [solo|rolls|tie|bis|lock|pug|regular|derby|stop] - try it without a raid")
     core.chat("/slr newraid - start a new raid night")
     core.chat("/slr settings, /slr theme, /slr minimap, /slr news")

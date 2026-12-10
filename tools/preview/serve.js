@@ -7,9 +7,9 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const C = require('./common');
 
 const port = Number(process.argv[2]) || 5174;
-const PAGES = ['raid', 'loot', 'control', 'results', 'popup', 'bis', 'history', 'settings', 'news'];
-const OTHERS = [['popup:lock', 'Popup: BIS locked'], ['results:tie', 'Results: tie'], ['results:pug', 'Results: pug rounds'],
-  ['derby', 'Derby: racing'], ['derby:end', 'Derby: winner']];
+const PAGES = ['home', 'loot+test', 'bis', 'raids+test', 'history+test', 'raiders+test', 'rolls', 'sound', 'look', 'test', 'about', 'news'];
+const OTHERS = [['raid', 'Roll windows'], ['control', 'Roll control'], ['results', 'Results'], ['popup', 'Popup'], ['popup:lock', 'Popup: BIS locked'],
+  ['results:tie', 'Results: tie'], ['results:pug', 'Results: pug rounds'], ['derby', 'Derby: racing'], ['derby:end', 'Derby: winner']];
 
 function serverUrl(kind, name) {
   if (kind === 'media') return '/media/%s.png';
@@ -27,7 +27,7 @@ const bar = (screen, tall) => { const modern = screen.endsWith('@modern'), base 
 #pv-bar b{color:#e8542a;margin-right:6px}
 </style>
 <script>document.addEventListener('DOMContentLoaded',()=>{const b=document.createElement('nav');b.id='pv-bar';b.innerHTML=${JSON.stringify(
-  '<b>Spicy preview</b>' + PAGES.map(p => `<a href="/screen/${p}${modern ? '@modern' : ''}" class="${base === p ? 'on' : ''}">${p}</a>`).join('')
+  '<b>Spicy preview</b>' + PAGES.map(p => `<a href="/screen/page:${p}${modern ? '@modern' : ''}" class="${base === 'page:' + p ? 'on' : ''}">${p.replace('+test', '')}</a>`).join('')
   + OTHERS.map(([s, l]) => `<a href="/screen/${s}${modern ? '@modern' : ''}" class="${base === s ? 'on' : ''}">${l}</a>`)
   + `<a href="/screen/${base}${modern ? '' : '@modern'}">${modern ? 'Classic WoW look' : 'Modern look'}</a>`.join('')
   + `<a href="/screen/${screen}${tall ? '' : '?tall=1'}">${tall ? 'Normal height' : 'Tall (whole page)'}</a>`
@@ -43,9 +43,9 @@ http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const parts = decodeURIComponent(url.pathname).split('/').filter(Boolean);
   try {
-    if (parts.length === 0) { res.writeHead(302, { Location: '/screen/raid' }); return res.end(); }
+    if (parts.length === 0) { res.writeHead(302, { Location: '/screen/page:home' }); return res.end(); }
     if (parts[0] === 'screen') {
-      const screen = parts.slice(1).join('/') || 'raid';
+      const screen = parts.slice(1).join('/') || 'page:home';
       const tall = url.searchParams.get('tall') === '1';
       const clicks = (url.searchParams.get('c') || '').split(',').filter(x => /^\d+$/.test(x));
       const scene = C.buildScene(screen, tall, clicks);

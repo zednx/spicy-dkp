@@ -32,13 +32,43 @@ local function copy(t)
   return out
 end
 
+-- Earlier raids (newest first): each night's list, kept when the next one starts. In test mode,
+-- the test's own.
+function rolls.raids()
+  if ns.test.active then return ns.test.raids or {} end
+  return core.db.global.raids
+end
+
+-- Keep a finished night in the raids record: where, who, and what happened to each item
+local MAX_RAIDS = 100
+function rolls.archive(s)
+  if not s or not s.items or #s.items == 0 then return end
+  local items = {}
+  for _, it in ipairs(s.items) do
+    items[#items + 1] = { item = it.item, status = it.status, winnerName = it.winnerName, winnerClass = it.winnerClass,
+      tier = it.tier, total = it.total }
+  end
+  local list = rolls.raids()
+  table.insert(list, 1, { date = s.date, start = s.start, last = s.last, zone = s.zone, raiders = s.raiders or {}, items = items })
+  while #list > MAX_RAIDS do table.remove(list) end
+end
+
+-- What a raid record says in a line: "Molten Core · 14 raiders · 6 items"
+function rolls.raidCounts(s)
+  local raiders, handed = 0, 0
+  for _ in pairs(s.raiders or {}) do raiders = raiders + 1 end
+  for _, it in ipairs(s.items or {}) do if it.status == "done" or it.status == "de" then handed = handed + 1 end end
+  return raiders, #(s.items or {}), handed
+end
+
 -- Tonight's raid: kept for 8 hours after its last loot, so a raid past midnight stays one night
 function rolls.newSession(force)
   local s = rolls.session()
   if s and not force and core.now() - (s.last or s.start or 0) < 8 * 3600 then return s end
+  rolls.archive(s)
   s = {
     date = core.today(), start = core.now(), last = core.now(), items = {}, seen = {},
-    wins = {}, bisWins = {}, mods = copy(core.db.profile.mods),
+    wins = {}, bisWins = {}, mods = copy(core.db.profile.mods), raiders = {},
   }
   if ns.test.active then ns.test.session = s else core.db.global.session = s end
   core.fire("changed")
@@ -60,6 +90,10 @@ function rolls.addItem(text, source, key)
   if key then
     if s.seen[key] then return false end
     s.seen[key] = true
+  end
+  if not s.zone then
+    local zone = GetRealZoneText and GetRealZoneText()
+    if type(zone) == "string" and not core.isSecret(zone) and zone ~= "" then s.zone = zone end
   end
   table.insert(s.items, { item = str, source = source, status = "new", t = core.now() })
   s.last = core.now()
@@ -244,7 +278,13 @@ function rolls.start(index)
   s.last = core.now()
   -- attendance: everyone in the raid when a roll opens
   local guids = {}
-  for _, m in ipairs(core.roster()) do if m.guid then guids[#guids + 1] = m.guid end end
+  s.raiders = s.raiders or {}
+  for _, m in ipairs(core.roster()) do
+    if m.guid then
+      guids[#guids + 1] = m.guid
+      s.raiders[m.guid] = { name = m.name, class = m.class }
+    end
+  end
   h.markAttendance(guids)
   rolls.checkAddons()
   core.send("GROUP", "O", r.id, it.item, secs)

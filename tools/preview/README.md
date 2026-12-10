@@ -1,8 +1,7 @@
 # UI preview
 
-See the addon's windows outside the game: the loot list, roll control, results, the roll popup,
-the BIS list, history, settings, patch notes and the Murloc Derby, with a fake raid from the
-`rolls` test scenario. It runs the real addon (in the smoke test's fake WoW), so what you
+See the addon's windows outside the game: every page of the main window, and the roll windows
+(roll control, results, the popup, the Murloc Derby) in a fake raid from the `rolls` test scenario. It runs the real addon (in the smoke test's fake WoW), so what you
 see is what the code builds. WoW's own textures (item icons, the murlocs) are stand-ins, and animations are a still frame.
 
 ## In your browser
@@ -26,13 +25,14 @@ Needs **Node** and **Lua 5.1**:
 ## Screenshots
 
 ```powershell
-node tools\preview\shot.js raid                    # saved in tools\preview\shots
+node tools\preview\shot.js page:home               # saved in tools\preview\shots
 node tools\preview\shot.js results@modern out.png
 ```
 
-Screens: `raid` (the leader's four windows together), `loot`, `control`, `results`, `popup`,
-`bis`, `history`, `settings`, `news`, `popup:lock`, `results:tie`, `results:pug`, `derby`,
-`derby:end`; add `@modern` for the Modern look. Screenshots also need Playwright: `npm install playwright` in the
+Screens: `page:<id>` (home, loot, bis, raids, history, raiders, rolls, sound, look, test, about, news;
+`page:<id>+test` in a test raid), `raid` (the roll windows together), `control`, `results`, `popup`,
+`popup:lock`, `results:tie`, `results:pug`, `derby`, `derby:end`; add `@modern` for the roll windows'
+Modern look. Screenshots also need Playwright: `npm install playwright` in the
 repo, then `npx playwright install chromium`.
 
 ## WoW's font

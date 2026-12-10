@@ -82,6 +82,7 @@ function T.text(parent, size, role, layer)
 end
 
 -- A heading: Bangers (Modern), or WoW's gold Friz with a shadow, a bit smaller (Classic WoW)
+T.BANGERS = core.FONT_HEAD
 function T.head(parent, size, text)
   local fs = parent:CreateFontString(nil, "OVERLAY")
   if T.classic() then

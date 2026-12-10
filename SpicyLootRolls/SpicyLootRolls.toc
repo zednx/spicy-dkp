@@ -17,7 +17,9 @@ Rules.lua
 History.lua
 Rolls.lua
 Theme.lua
+Kit.lua
 UI.lua
+Window.lua
 Derby.lua
 Test.lua
 PatchNotes.lua

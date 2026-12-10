@@ -350,7 +350,7 @@ end)
 step("every window opens, in both looks", function()
   for _, theme in ipairs({ "classic", "spicy" }) do
     ns.ui.setTheme(theme)
-    for _, key in ipairs({ "loot", "control", "results", "bis", "history", "settings", "news" }) do
+    for _, key in ipairs({ "control", "results" }) do
       ns.ui.open(key)
       assert(shown(key), key .. " not shown")
       ns.ui.close(key)
@@ -358,6 +358,20 @@ step("every window opens, in both looks", function()
   end
   ns.ui.setTheme("classic")
 end)
+
+-- every page of the main window, with nothing in it and in a test raid; no page may fail to build
+local function allPages(when)
+  for _, s in ipairs(ns.window.pages) do
+    ns.window.show(s.id, true)
+    assert(ns.window.frame.__shown, "window not shown")
+    for _, o in ipairs(OBJECTS) do
+      if o.__shown and o.__text and tostring(o.__text):find("Could not build this page", 1, true) then
+        error(s.id .. " (" .. when .. ") failed to build")
+      end
+    end
+  end
+end
+step("main window: every page, empty", function() allPages("empty") end)
 
 step("slash commands", function()
   for _, cmd in ipairs({ "", "help", "history", "settings", "news", "bis", "bis item:19145", "add item:16853", "theme", "theme", "minimap", "minimap" }) do
@@ -383,13 +397,13 @@ for _, scenario in ipairs({ "solo", "rolls", "tie", "lock", "pug", "regular", "d
   step("test scenario: " .. scenario, function()
     SlashCmdList.SPICYLOOTROLLS("test " .. scenario)
     runAll(12)
-    for _, key in ipairs({ "loot", "control", "results", "popup", "derby" }) do update(key, 1.2) end
+    for _, key in ipairs({ "control", "results", "popup", "derby" }) do update(key, 1.2) end
     if scenario == "derby" then
       local d = ALLFRAMES
       for _ = 1, 10 do for _, f in ipairs(d) do if f.__shown and f.__scripts.OnUpdate then pcall(f.__scripts.OnUpdate, f, 1) end end end
       return
     end
-    assert(shown("loot"), "loot list not shown")
+    assert(ns.window.isOpen() and ns.window.current == "loot", "loot page not shown: " .. tostring(ns.window.isOpen()) .. " " .. tostring(ns.window.current))
     if scenario ~= "solo" then
       local r = ns.rolls.current
       assert(r, "no roll open")
@@ -430,6 +444,19 @@ for _, scenario in ipairs({ "solo", "rolls", "tie", "lock", "pug", "regular", "d
   end)
 end
 
+step("main window: every page, in a test raid, both looks", function()
+  SlashCmdList.SPICYLOOTROLLS("test rolls")
+  runAll(12)
+  allPages("test")
+  ns.ui.setTheme("spicy")
+  allPages("test, modern")
+  ns.ui.setTheme("classic")
+  -- the page follows what changes
+  ns.window.show("loot")
+  ns.rolls.addItem("item:16805", "added by hand")
+  ns.window.show("raids")
+end)
+
 step("test mode leaves nothing behind", function()
   SlashCmdList.SPICYLOOTROLLS("test stop")
   local real = ns.core.db.global
@@ -454,7 +481,18 @@ step("a real roll, solo: start, answer, chat roll, award", function()
   ns.rolls.award(res.entries[1].guid)
   runAll(10)
   assert(#ns.history.entries() >= 1, "no history")
-  ns.ui.open("history")
+  ns.window.show("history")
+  ns.window.show("raids")
+end)
+
+step("a finished raid goes into the raids record", function()
+  local before = #ns.rolls.raids()
+  ns.rolls.newSession(true)
+  assert(#ns.rolls.raids() == before + 1, "raid not kept")
+  local r = ns.rolls.raids()[1]
+  assert(#r.items >= 1 and r.raiders and next(r.raiders), "raid record incomplete")
+  ns.window.show("raids", true)
+  ns.window.show("raiders", true)
 end)
 
 step("messages from others are checked", function()

@@ -4,6 +4,8 @@
 
 First test build.
 
+- **The window** (`/slr`, the minimap button): a home page that explains what it does and how to use it, tonight's loot, your BIS list, the records and the settings, in Spicy Kill Streaks' look.
+- **Records:** every raid (where, who came, who got what), the loot history, and the raiders (nights in the last 4 weeks, items won).
 - **Loot list:** everything epic or better that drops or is looted this raid, for the leader or an officer to roll on in any order.
 - **Rolls:** players with the addon press BIS, MS, OS or Pass and roll at once; players without it `/roll` in chat rounds (BIS, MS, OS) the leader starts. Only a player's first 1-100 roll counts.
 - **Addon check:** names who isn't running the addon, with a button to post their names in raid chat.
@@ -11,6 +13,6 @@ First test build.
 - **Session bonuses** the leader turns on per night: Regular +5, Bad luck +5 per earlier lost roll on the item, Winner tax -5 per item won tonight.
 - **BIS lists** players mark themselves, shared with the guild; **loot history** shared guild-wide (only accepted from officers and raid leaders).
 - **Murloc Derby:** the top rollers race as murlocs before the winner is revealed.
-- **Sounds** for opening a roll, counted rolls, rounds, the derby and the award, picked from a library of game sounds and Spicy stingers.
+- **Sounds** for opening a roll, counted rolls, rounds, the derby and the award: a dropdown for each, from game sounds and Spicy stingers.
 - **Test mode:** `/slr test` scenarios with a fake raid, so you can try everything solo.
 - Classic WoW and Modern looks, a minimap button, and in-game patch notes (`/slr news`).

@@ -1,10 +1,11 @@
 -- tools/preview/scene.lua: loads the addon in the smoke test's fake WoW (tests/smoke.lua),
 -- opens one screen, and writes everything drawn to a JSON scene for tools/preview/render.js.
 --   lua5.1 tools/preview/scene.lua <screen> <out.json> [tall] [clicks]
--- Screens (with a test raid from /slr test rolls): raid (the leader's view: loot list, roll
--- control, results and the popup together), loot, control, results, popup, bis, history,
--- settings, news, derby (the race part way), derby:end (the winner revealed); popup:lock (BIS
--- already won tonight), results:pug (chat rounds). Add "@modern" for the Modern look.
+-- Screens: page:<id> (a page of the main window: home, loot, bis, raids, history, raiders, rolls,
+-- sound, look, test, about, news; page:<id>+test in a test raid), and the roll windows in a test
+-- raid (/slr test rolls): raid (control, results and the popup together), control, results, popup,
+-- derby (the race part way), derby:end (the winner revealed); popup:lock (BIS already won tonight),
+-- results:pug (chat rounds). Add "@modern" for the roll windows' Modern look.
 -- clicks: object ids to click, in turn, after the screen opens ("12,340"): the preview's
 -- interactivity (the same run replayed, then those clicks: ids come out the same every time)
 local screen, out, tall, clicks = arg[1] or "raid", arg[2] or "scene.json", arg[3] == "tall", arg[4] or ""
@@ -103,24 +104,34 @@ function PREVIEW.run(env)
 		for _, k in ipairs({ ... }) do keep[k] = true end
 		for k, f in pairs(ui.windows) do if not keep[k] and f.Hide then f:Hide() end end
 	end
-	if kind == "raid" or kind == "loot" or kind == "control" or kind == "results" or kind == "popup" then
+	if kind == "page" then
+		-- a page of the main window; "page:loot+test" in a test raid
+		local id, extra = name:match("^([%w]+)%+?(.*)$")
+		if extra == "test" then test.start("rolls"); settle() end
+		ns.window.show(id ~= "" and id or "home")
+		settle()
+		only()
+		if tall then ns.window.frame:SetHeight(H / 0.85 - 40); ns.window.show(id ~= "" and id or "home", true) end
+	elseif kind == "raid" or kind == "control" or kind == "results" or kind == "popup" then
 		test.start(name ~= "" and name or "rolls")
 		settle()
 		if kind == "raid" then
 			W, H = 1366, 1260
 			UIParent.__w, UIParent.__h = W, H
-			place(ui.windows.loot, "TOPLEFT", 20, -20)
-			place(ui.windows.control, "BOTTOMLEFT", 20, 20)
+			ns.window.hide()
+			place(ui.windows.control, "TOPLEFT", 20, -20)
 			place(ui.windows.results, "TOPRIGHT", -20, -20)
 			place(ui.windows.popup, "BOTTOMRIGHT", -20, 20)
 		else
-			if kind == "popup" or kind == "results" or kind == "control" then ui.open(kind) end
+			ns.window.hide()
+			ui.open(kind)
 			only(kind)
 			place(ui.windows[kind], "CENTER", 0, 0)
 		end
 	elseif kind == "derby" then
 		test.start("derby")
 		settle()
+		ns.window.hide()
 		local f = ui.windows.derby or rawget(_G, "SpicyLootRolls_derby_1")
 		for _, o in ipairs(OBJECTS) do
 			if o.__shown and o.__scripts and o.__scripts.OnUpdate and o.__name and tostring(o.__name):find("derby") then f = o end
@@ -131,10 +142,7 @@ function PREVIEW.run(env)
 		end
 		only()
 	else
-		ui.open(kind)
-		settle()
-		only(kind)
-		place(ui.windows[kind], "CENTER", 0, 0)
+		error("unknown screen: " .. tostring(screen))
 	end
 	for id in clicks:gmatch("%d+") do
 		local o = OBJECTS[tonumber(id)]

@@ -13,7 +13,13 @@ local rolls = ns.rolls
 ui.windows = {}
 local build = {}
 
+-- The main window's pages (Window.lua) under the names the old windows had
+local PAGES = { home = "home", loot = "loot", bis = "bis", history = "history", raids = "raids", raiders = "raiders",
+  settings = "rolls", sound = "sound", look = "look", test = "test", news = "news", about = "about" }
+ui.PAGES = PAGES
+
 function ui.open(key)
+  if PAGES[key] then ns.window.show(PAGES[key]) return ns.window.frame end
   local f = ui.windows[key]
   if not f then
     f = build[key]()
@@ -25,15 +31,18 @@ function ui.open(key)
 end
 
 function ui.close(key)
+  if PAGES[key] then if ns.window.current == PAGES[key] then ns.window.hide() end return end
   if ui.windows[key] then ui.windows[key]:Hide() end
 end
 
 function ui.toggle(key)
+  if PAGES[key] then ns.window.toggle(PAGES[key]) return end
   local f = ui.windows[key]
   if f and f:IsShown() then f:Hide() else ui.open(key) end
 end
 
 function ui.isOpen(key)
+  if PAGES[key] then return ns.window.isOpen() and ns.window.current == PAGES[key] end
   return ui.windows[key] and ui.windows[key]:IsShown() or false
 end
 
@@ -135,230 +144,6 @@ local function stats(info)
   end
   table.sort(out)
   return #out > 0 and table.concat(out, " · ") or nil
-end
-
--- ---------------------------------------------------------------------------------------------
--- The loot list
--- ---------------------------------------------------------------------------------------------
-local TEST_SCENARIOS = {
-  { "solo", "Solo: a fake raid and its loot" }, { "rolls", "Rolls arriving" }, { "tie", "A tie" },
-  { "lock", "BIS locked for you" }, { "pug", "Nobody has the addon" }, { "regular", "Modifiers: regular, bad luck, tax" },
-  { "derby", "The Murloc Derby" },
-}
-
-function build.loot()
-  local W, H = 600, 580
-  local f = T.window("loot", W, H, "RAID LOOT", " ")
-  local pad = f.pad
-  local inner = W - pad * 2
-
-  -- test mode banner
-  f.banner = card(f, "strong")
-  f.banner:SetSize(inner, 34)
-  f.banner.text = T.text(f.banner, 11, "text")
-  f.banner.text:SetPoint("LEFT", 10, 0)
-  f.banner.text:SetPoint("RIGHT", -100, 0)
-  f.banner.stop = T.button(f.banner, "Stop test", "secondary", function() ns.testMode.stop() end, 80, 22)
-  f.banner.stop:SetPoint("RIGHT", -6, 0)
-
-  -- tonight's modifiers
-  f.modLabel = T.label(f, "Tonight's roll modifiers")
-  f.mods = {}
-  local mods = { { "regular", "Regular +5" }, { "badluck", "Bad luck +5 per lost roll" }, { "tax", "Winner tax -5 per win" } }
-  local prev
-  for i, m in ipairs(mods) do
-    local t = T.toggle(f, m[2], false, function(on) rolls.setMod(m[1], on) end)
-    t.key = m[1]
-    if prev then t:SetPoint("LEFT", prev, "RIGHT", 6, 0) else t:SetPoint("TOPLEFT", f.modLabel, "BOTTOMLEFT", 0, -6) end
-    prev = t
-    f.mods[i] = t
-  end
-
-  -- the list
-  f.head = {}
-  for i, col in ipairs({ { "ITEM", 0 }, { "BIS", 330 }, { "STATUS", inner - 60 } }) do
-    local fs = T.label(f, col[1])
-    f.head[i] = fs
-    fs.x = col[2]
-  end
-  f.sf, f.list = T.scroll(f, pad, -100, inner, 300)
-  f.empty = T.text(f.list, 12, "muted")
-  f.empty:SetPoint("TOP", 0, -30)
-  f.empty:SetWidth(inner - 40)
-  f.empty:SetWordWrap(true)
-  f.empty:SetJustifyH("CENTER")
-  f.row, f.rows = pool(function()
-    local r = CreateFrame("Frame", nil, f.list)
-    r:SetSize(inner, 46)
-    r.icon = T.itemIcon(r, 34)
-    r.icon:SetPoint("LEFT", 2, 0)
-    r.name = T.text(r, 13, "text")
-    r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 10, -1)
-    r.name:SetWidth(280)
-    r.sub = T.text(r, 11, "muted")
-    r.sub:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 10, 1)
-    r.sub:SetWidth(280)
-    r.bis = T.text(r, 12, "gold")
-    r.bis:SetPoint("LEFT", 330, 0)
-    r.bis:SetWidth(40)
-    r.bis:SetJustifyH("CENTER")
-    r.status = T.text(r, 12, "muted")
-    r.status:SetPoint("RIGHT", -4, 0)
-    r.status:SetJustifyH("RIGHT")
-    r.start = T.button(r, "Start roll", "primary", function() rolls.start(r.index); ui.open("control"); ui.open("results") end, 92, 24)
-    r.start:SetPoint("RIGHT", -2, 0)
-    r.open = CreateFrame("Button", nil, r)
-    r.open:SetAllPoints(r.status)
-    r.open:SetScript("OnClick", function() ui.open("control"); ui.open("results") end)
-    r.remove = CreateFrame("Button", nil, r, "UIPanelCloseButton")
-    r.remove:SetSize(20, 20)
-    r.remove:SetPoint("RIGHT", r.start, "LEFT", -4, 0)
-    r.remove:SetScript("OnClick", function() rolls.removeItem(r.index) end)
-    r.remove:SetScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("Take it off the list"); GameTooltip:Show()
-    end)
-    r.remove:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    r.line = r:CreateTexture(nil, "BACKGROUND")
-    r.line:SetPoint("BOTTOMLEFT")
-    r.line:SetPoint("BOTTOMRIGHT")
-    r.line:SetHeight(1)
-    r.line:SetColorTexture(1, 1, 1, 0.07)
-    return r
-  end)
-
-  -- adding an item by hand
-  f.addBar = CreateFrame("Frame", nil, f)
-  f.addBar:SetSize(inner, 28)
-  f.addBox = T.editBox(f.addBar, inner - 170)
-  f.addBox:SetPoint("LEFT")
-  f.addBox:SetScript("OnEnterPressed", function(self)
-    if rolls.addItem(self:GetText(), "added by hand") then self:SetText(""); self:ClearFocus() end
-  end)
-  f.addHint = T.text(f.addBox, 11, "muted")
-  f.addHint:SetPoint("LEFT", 8, 0)
-  f.addHint:SetText("Shift-click an item here")
-  f.addBox:SetScript("OnTextChanged", function(self) f.addHint:SetShown(self:GetText() == "") end)
-  local addOk = T.button(f.addBar, "Add", "primary", function()
-    if rolls.addItem(f.addBox:GetText(), "added by hand") then f.addBox:SetText(""); f.addBox:ClearFocus() end
-  end, 70, 24)
-  addOk:SetPoint("LEFT", f.addBox, "RIGHT", 6, 0)
-  local addCancel = T.button(f.addBar, "Done", "secondary", function() f.addBar:Hide(); f:refresh() end, 70, 24)
-  addCancel:SetPoint("LEFT", addOk, "RIGHT", 6, 0)
-  f.addBar:Hide()
-
-  -- footer
-  local footer = {}
-  local function foot(label, fn)
-    local b = T.button(f, label, "secondary", fn, nil, 24)
-    footer[#footer + 1] = b
-    return b
-  end
-  foot("Add item", function() f.addBar:Show(); f.addBox:SetFocus(); f:refresh() end)
-  foot("My BIS list", function() ui.open("bis") end)
-  foot("History", function() ui.open("history") end)
-  foot("Settings", function() ui.open("settings") end)
-  local testBtn = foot("Test", function() ui.testMenu(f.testBtn) end)
-  f.testBtn = testBtn
-  for i, b in ipairs(footer) do
-    if i == 1 then b:SetPoint("BOTTOMLEFT", pad, pad - (T.classic() and 2 or 2))
-    elseif i == #footer then b:SetPoint("BOTTOMRIGHT", -pad, pad - 2)
-    else b:SetPoint("LEFT", footer[i - 1], "RIGHT", 6, 0) end
-  end
-
-  function f:refresh()
-    local s = rolls.session()
-    local roster = core.roster()
-    local y = f.top
-    -- subtitle
-    local zone = GetRealZoneText and GetRealZoneText() or ""
-    if core.isSecret(zone) then zone = "" end
-    local n = s and #s.items or 0
-    f.sub:SetText(table.concat({ zone ~= "" and zone or "Tonight", (s and s.date or core.today()),
-      #roster .. " in " .. (IsInRaid() and "raid" or "group"), n .. (n == 1 and " item" or " items") }, " · "))
-    -- banner
-    if ns.test.active then
-      f.banner:ClearAllPoints()
-      f.banner:SetPoint("TOPLEFT", pad, y)
-      f.banner.text:SetText(colored("TEST MODE", "gold") .. "  " .. (ns.test.label or "") .. " Nothing is saved or shared.")
-      f.banner:Show()
-      y = y - 42
-    else
-      f.banner:Hide()
-    end
-    -- modifiers
-    f.modLabel:ClearAllPoints()
-    f.modLabel:SetPoint("TOPLEFT", pad, y)
-    local smods = s and s.mods or core.db.profile.mods
-    for _, t in ipairs(f.mods) do t:Set(smods[t.key]) end
-    y = y - 50
-    -- add bar
-    if f.addBar:IsShown() then
-      f.addBar:ClearAllPoints()
-      f.addBar:SetPoint("TOPLEFT", pad, y)
-      y = y - 34
-    end
-    -- column heads and the list
-    for _, fs in ipairs(f.head) do
-      fs:ClearAllPoints()
-      fs:SetPoint("TOPLEFT", pad + fs.x, y)
-    end
-    y = y - 16
-    f.sf:ClearAllPoints()
-    f.sf:SetPoint("TOPLEFT", pad, y)
-    local listH = (H + y) - (pad + 38)
-    f.sf:SetHeight(listH)
-    local items = s and s.items or {}
-    local leader = core.canLead()
-    for i, it in ipairs(items) do
-      local r = f.row(i)
-      r.index = i
-      r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", 0, -(i - 1) * 46)
-      local info = core.itemInfo(it.item)
-      r.icon:SetItem(info)
-      r.name:SetText(itemName(info))
-      local desc = rules.describe(info)
-      r.sub:SetText((desc ~= "" and (desc .. " · ") or "") .. (it.source or ""))
-      local bisCount = 0
-      for _, m in ipairs(roster) do if m.guid and h.hasBis(m.guid, info.id) then bisCount = bisCount + 1 end end
-      r.bis:SetText(bisCount > 0 and tostring(bisCount) or colored("–", "muted"))
-      r.start:Hide(); r.remove:Hide(); r.status:Show(); r.open:Hide()
-      if it.status == "new" then
-        if leader then
-          r.start:Show(); r.status:Hide()
-          r.start:SetEnabled(rolls.current == nil)
-          r.remove:Show()
-        else
-          r.status:SetText("Waiting")
-        end
-      elseif it.status == "rolling" then
-        local cur = rolls.current
-        local answered = 0
-        if cur then for _ in pairs(cur.answers) do answered = answered + 1 end end
-        local left = cur and (cur.ends - GetTime()) or 0
-        r.status:SetText(colored("Rolling · " .. (left > 0 and clock(left) or "open") .. " · " .. answered .. "/" .. #roster, "on"))
-        r.open:Show()
-      elseif it.status == "done" then
-        r.status:SetText("Won by " .. classed(it.winnerName, it.winnerClass) .. colored(" · " .. (it.tier or ""), "muted"))
-      elseif it.status == "de" then
-        r.status:SetText("Disenchanted")
-      end
-      r:Show()
-    end
-    hideFrom(f.rows, #items + 1)
-    f.list:SetHeight(math.max(listH, #items * 46))
-    f.empty:SetShown(#items == 0)
-    f.empty:SetText(leader and "Nothing yet. Items go on the list when you open a loot window as raid leader or master looter, or when someone in the raid loots one. Add one by hand, or try /slr test."
-      or "Nothing yet. The raid leader's loot shows up here.")
-  end
-
-  -- countdowns
-  local acc = 0
-  f:SetScript("OnUpdate", function(self, el)
-    acc = acc + el
-    if acc > 1 and rolls.current then acc = 0; self:refresh() end
-  end)
-  return f
 end
 
 -- The test menu (from the loot list's Test button)
@@ -869,250 +654,7 @@ function build.popup()
 end
 
 -- ---------------------------------------------------------------------------------------------
--- My BIS list
--- ---------------------------------------------------------------------------------------------
-function build.bis()
-  local W, H = 440, 500
-  local f = T.window("bis", W, H, "MY BIS LIST", "Shared with your guild and raid, so the leader sees it.")
-  local pad = f.pad
-  local inner = W - pad * 2
-  f.box = T.editBox(f, inner - 80)
-  f.box:SetPoint("TOPLEFT", pad, f.top)
-  f.hint = T.text(f.box, 11, "muted")
-  f.hint:SetPoint("LEFT", 8, 0)
-  f.hint:SetText("Shift-click an item here")
-  f.box:SetScript("OnTextChanged", function(self) f.hint:SetShown(self:GetText() == "") end)
-  local function add()
-    if h.addMyBis(f.box:GetText()) then f.box:SetText(""); f.box:ClearFocus() end
-  end
-  f.box:SetScript("OnEnterPressed", add)
-  local addBtn = T.button(f, "Add", "primary", add, 70, 24)
-  addBtn:SetPoint("LEFT", f.box, "RIGHT", 6, 0)
-  f.sf, f.list = T.scroll(f, pad, f.top - 36, inner, H + f.top - 36 - pad - 8)
-  f.empty = T.text(f.list, 12, "muted")
-  f.empty:SetPoint("TOP", 0, -30)
-  f.empty:SetWidth(inner - 40)
-  f.empty:SetWordWrap(true)
-  f.empty:SetJustifyH("CENTER")
-  f.empty:SetText("Your BIS list is empty. Shift-click an item into the box above (or type /slr bis [item]).")
-  f.row, f.rows = pool(function()
-    local r = CreateFrame("Frame", nil, f.list)
-    r:SetSize(inner, 40)
-    r.icon = T.itemIcon(r, 30)
-    r.icon:SetPoint("LEFT", 2, 0)
-    r.name = T.text(r, 13, "text")
-    r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 10, -1)
-    r.name:SetWidth(inner - 90)
-    r.sub = T.text(r, 11, "muted")
-    r.sub:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 10, 1)
-    r.x = CreateFrame("Button", nil, r, "UIPanelCloseButton")
-    r.x:SetSize(22, 22)
-    r.x:SetPoint("RIGHT", -2, 0)
-    r.x:SetScript("OnClick", function() h.removeMyBis(r.id) end)
-    return r
-  end)
-  function f:refresh()
-    local mine = h.myBis()
-    local ids = {}
-    for id in pairs(mine.items) do ids[#ids + 1] = id end
-    local infos = {}
-    for _, id in ipairs(ids) do infos[#infos + 1] = core.itemInfo(id) end
-    table.sort(infos, function(a, b) return (rules.slot(a) or "z") .. a.name < (rules.slot(b) or "z") .. b.name end)
-    for i, info in ipairs(infos) do
-      local r = f.row(i)
-      r.id = info.id
-      r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", 0, -(i - 1) * 42)
-      r.icon:SetItem(info)
-      r.name:SetText(itemName(info))
-      r.sub:SetText(rules.describe(info))
-      r:Show()
-    end
-    hideFrom(f.rows, #infos + 1)
-    f.list:SetHeight(math.max(f.sf:GetHeight(), #infos * 42))
-    f.empty:SetShown(#infos == 0)
-  end
-  return f
-end
-
--- ---------------------------------------------------------------------------------------------
--- History
--- ---------------------------------------------------------------------------------------------
-function build.history()
-  local W, H = 560, 500
-  local f = T.window("history", W, H, "LOOT HISTORY", "Who got what. Shared with the guild by officers and raid leaders.")
-  local pad = f.pad
-  local inner = W - pad * 2
-  f.sf, f.list = T.scroll(f, pad, f.top, inner, H + f.top - pad - 8)
-  f.empty = T.text(f.list, 12, "muted")
-  f.empty:SetPoint("TOP", 0, -30)
-  f.empty:SetText("No loot handed out yet.")
-  f.row, f.rows = pool(function()
-    local r = CreateFrame("Frame", nil, f.list)
-    r:SetSize(inner, 36)
-    r.date = T.text(r, 11, "muted")
-    r.date:SetPoint("LEFT", 0, 0)
-    r.date:SetWidth(54)
-    r.icon = T.itemIcon(r, 26)
-    r.icon:SetPoint("LEFT", 56, 0)
-    r.name = T.text(r, 12, "text")
-    r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 0)
-    r.name:SetWidth(inner - 100)
-    r.who = T.text(r, 11, "muted")
-    r.who:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, 0)
-    r.who:SetWidth(inner - 100)
-    return r
-  end)
-  function f:refresh()
-    local list = h.entries()
-    local n = math.min(#list, 100)
-    for i = 1, n do
-      local e = list[i]
-      local r = f.row(i)
-      r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", 0, -(i - 1) * 38)
-      local info = core.itemInfo(e.item)
-      r.date:SetText(date("%d %b", e.t))
-      r.icon:SetItem(info)
-      r.name:SetText(itemName(info))
-      if e.de then r.who:SetText("Disenchanted")
-      else
-        r.who:SetText(classed(e.winnerName or "?", e.winnerClass) .. colored(" · " .. (e.tier or "?") .. " · " .. tostring(e.total or "")
-          .. (e.overrule and (" · overruled by " .. e.overrule) or ""), "muted"))
-      end
-      r:Show()
-    end
-    hideFrom(f.rows, n + 1)
-    f.list:SetHeight(math.max(f.sf:GetHeight(), n * 38))
-    f.empty:SetShown(n == 0)
-  end
-  return f
-end
-
--- ---------------------------------------------------------------------------------------------
--- Settings
--- ---------------------------------------------------------------------------------------------
-function build.settings()
-  local W, H = 470, 640
-  local f = T.window("settings", W, H, "SETTINGS")
-  local pad = f.pad
-  local inner = W - pad * 2
-  local p = core.db.profile
-  local y = f.top
-
-  local function section(text)
-    local l = T.label(f, text)
-    l:SetPoint("TOPLEFT", pad, y)
-    y = y - 18
-  end
-  local function row(widget, height)
-    widget:SetPoint("TOPLEFT", pad, y)
-    y = y - (height or 30)
-  end
-
-  section("Look")
-  local classicBtn, modernBtn
-  classicBtn = T.toggle(f, "Classic WoW", T.classic(), function() ui.setTheme("classic") end)
-  modernBtn = T.toggle(f, "Modern", not T.classic(), function() ui.setTheme("spicy") end)
-  row(classicBtn, 0)
-  modernBtn:SetPoint("LEFT", classicBtn, "RIGHT", 8, 0)
-  y = y - 36
-
-  section("Flair")
-  row(T.toggle(f, "The Murloc Derby when an item is handed out", p.derby, function(on) p.derby = on end))
-  row(T.toggle(f, "Sounds", p.sound, function(on) p.sound = on end), 34)
-  local snd = ns.sounds
-  for _, m in ipairs(snd.MOMENTS) do
-    local label = T.text(f, 12, "text")
-    label:SetText(m.label)
-    label:SetPoint("TOPLEFT", pad + 6, y - 5)
-    local b = T.button(f, "", "secondary", nil, 190, 22)
-    local function show() b:SetText(snd.find(snd.choice(m.key)).label) end
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:SetScript("OnClick", function(_, button)
-      local cur = snd.choice(m.key)
-      local idx = 1
-      for i, s in ipairs(snd.LIBRARY) do if s.key == cur then idx = i end end
-      idx = idx + (button == "RightButton" and -1 or 1)
-      if idx > #snd.LIBRARY then idx = 1 elseif idx < 1 then idx = #snd.LIBRARY end
-      p.sounds[m.key] = snd.LIBRARY[idx].key
-      show()
-      snd.playKey(p.sounds[m.key])
-    end)
-    b:SetPoint("TOPRIGHT", -pad, y)
-    show()
-    y = y - 26
-  end
-  local hint = T.text(f, 10, "muted")
-  hint:SetPoint("TOPLEFT", pad + 6, y - 2)
-  hint:SetText("Click a sound for the next one (right-click: back). It plays as you pick.")
-  y = y - 26
-
-  section("Raid")
-  row(T.toggle(f, "Share loot history, attendance and BIS lists with the guild", p.shareGuild, function(on) p.shareGuild = on end))
-  local function stepper(label, get, set, lo, hi, stepBy)
-    local fs = T.text(f, 12, "text")
-    fs:SetPoint("TOPLEFT", pad + 6, y - 5)
-    local val = T.text(f, 12, "gold")
-    val:SetJustifyH("CENTER")
-    val:SetWidth(50)
-    local minus = T.button(f, "-", "secondary", nil, 26, 22)
-    local plus = T.button(f, "+", "secondary", nil, 26, 22)
-    plus:SetPoint("TOPRIGHT", -pad, y)
-    val:SetPoint("RIGHT", plus, "LEFT", -2, 0)
-    minus:SetPoint("RIGHT", val, "LEFT", -2, 0)
-    local function show() fs:SetText(label); val:SetText(get()) end
-    minus:SetScript("OnClick", function() set(math.max(lo, get() - stepBy)); show() end)
-    plus:SetScript("OnClick", function() set(math.min(hi, get() + stepBy)); show() end)
-    show()
-    y = y - 28
-  end
-  stepper("Seconds to answer the popup", function() return p.rollSeconds end, function(v) p.rollSeconds = v end, 10, 120, 5)
-  stepper("Seconds per chat round", function() return p.roundSeconds end, function(v) p.roundSeconds = v end, 10, 60, 5)
-  row(T.toggle(f, "Blue (rare) items go on the loot list too", p.minQuality <= 3, function(on) p.minQuality = on and 3 or 4 end))
-  row(T.toggle(f, "Minimap button", not p.minimap.hide, function(on) p.minimap.hide = not on; ui.updateMinimap() end))
-  y = y - 6
-  local news = T.button(f, "Patch notes", "secondary", function() ui.open("news") end, nil, 24)
-  news:SetPoint("BOTTOMLEFT", pad, pad - 2)
-  local about = T.text(f, 10, "muted")
-  about:SetPoint("BOTTOMRIGHT", -pad, pad + 4)
-  about:SetJustifyH("RIGHT")
-  about:SetText("Spicy Loot Rolls " .. core.VERSION .. " by Spicy Bubbletea")
-  return f
-end
-
--- ---------------------------------------------------------------------------------------------
--- Patch notes
--- ---------------------------------------------------------------------------------------------
-function build.news()
-  local W, H = 480, 460
-  local f = T.window("news", W, H, "PATCH NOTES")
-  local pad = f.pad
-  local inner = W - pad * 2
-  f.sf, f.list = T.scroll(f, pad, f.top, inner, H + f.top - pad - 8)
-  local y = 0
-  for _, v in ipairs(ns.patchNotes.list) do
-    local head = T.head(f.list, 22, "v" .. v.version)
-    head:SetPoint("TOPLEFT", 0, y)
-    y = y - 28
-    for _, kind in ipairs({ "new", "fixed" }) do
-      for _, e in ipairs(v[kind] or {}) do
-        local fs = T.text(f.list, 12, "text")
-        fs:SetWidth(inner - 10)
-        fs:SetWordWrap(true)
-        fs:SetPoint("TOPLEFT", 6, y)
-        fs:SetText(colored((kind == "new" and "New" or "Fixed") .. " · " .. e[1] .. ": ", "gold") .. e[2])
-        y = y - math.max(18, (fs:GetStringHeight() or 14) + 6)
-      end
-    end
-    y = y - 10
-  end
-  f.list:SetHeight(-y)
-  return f
-end
-
--- ---------------------------------------------------------------------------------------------
--- The minimap button: the chilli. Left-click: the loot list. Right-click: your BIS list.
+-- The minimap button: the chilli. Left-click: the main window. Right-click: your BIS list.
 -- ---------------------------------------------------------------------------------------------
 function ui.updateMinimap()
   local p = core.db.profile.minimap
@@ -1136,7 +678,8 @@ function ui.updateMinimap()
     hl:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
     hl:SetAllPoints()
     b:SetScript("OnClick", function(_, button)
-      if button == "RightButton" then ui.toggle("bis") else ui.toggle("loot") end
+      if button == "RightButton" then ns.window.toggle("bis")
+      else ns.window.toggle(rolls.session() and #rolls.session().items > 0 and "loot" or "home") end
     end)
     b:SetScript("OnDragStart", function(self)
       self:SetScript("OnUpdate", function()
@@ -1151,7 +694,7 @@ function ui.updateMinimap()
     b:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_LEFT")
       GameTooltip:AddLine("Spicy Loot Rolls")
-      GameTooltip:AddLine("Click: the raid loot list", 1, 1, 1)
+      GameTooltip:AddLine("Click: open Spicy Loot Rolls", 1, 1, 1)
       GameTooltip:AddLine("Right-click: your BIS list", 1, 1, 1)
       GameTooltip:Show()
     end)
