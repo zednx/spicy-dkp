@@ -638,6 +638,49 @@ step("group test, a raider: a test roll from the leader", function()
   outOfRaid()
 end)
 
+step("the Murloc Derby: the leader's switch for the raid, and each player's own", function()
+  local core, rolls = ns.core, ns.rolls
+  local played = 0
+  local realPlay = ns.derby.play
+  ns.derby.play = function(d) played = played + 1 end
+  local function award()
+    rolls.addItem("item:16805", "added by hand")
+    local s = rolls.session()
+    rolls.start(#s.items)
+    rolls.choose("MS")
+    fire("CHAT_MSG_SYSTEM", "Tester rolls 40 (1-100)")
+    rolls.award(rolls.results().entries[1].guid)
+    runAll(5)
+  end
+  -- on for the raid and for me: the race
+  core.db.profile.derby = true
+  rolls.setMod("derby", true)
+  local a0 = #sentAddon
+  award()
+  assert(played == 1, "the Derby didn't play")
+  -- the leader turns it off for the raid: no runners go out, and no race here either
+  rolls.setMod("derby", false)
+  assert(core.db.profile.mods.derby == false, "the raid default wasn't kept")
+  local a1 = #sentAddon
+  award()
+  assert(played == 1, "the Derby played with the raid's switch off")
+  for i = a1 + 1, #sentAddon do assert(not sentAddon[i].msg:match("^D~"), "runners sent with the Derby off") end
+  rolls.setMod("derby", true)
+  -- a raider who turned it off: the leader's runners arrive, but they get a chat line
+  core.db.profile.derby = false
+  rolls.onAward({ id = "x", info = core.itemInfo("item:16805"), winner = "Bob", class = "PRIEST", tier = "MS", total = 50,
+    runners = { { name = "Bob", class = "PRIEST", total = 50 } } })
+  assert(played == 1, "the Derby played for someone who turned it off")
+  core.db.profile.derby = true
+  rolls.onAward({ id = "y", info = core.itemInfo("item:16805"), winner = "Bob", class = "PRIEST", tier = "MS", total = 50,
+    runners = { { name = "Bob", class = "PRIEST", total = 50 } } })
+  assert(played == 2, "the Derby didn't play for a raider")
+  ns.derby.play = realPlay
+  ns.window.show("loot", true)
+  ns.window.show("rolls", true)
+  ns.window.show("look", true)
+end)
+
 if #errors > 0 then
   for _, e in ipairs(errors) do io.write("ERROR ", e, "\n") end
   failed = true

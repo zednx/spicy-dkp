@@ -15,7 +15,7 @@ notes.list = {
       { "Results", "Ranked by tier, then flags, then total. Regulars highlighted; other armor types, earlier BIS wins and BIS already won tonight flagged." },
       { "Modifiers", "Regular +5, bad luck +5 per lost roll on the same item, winner tax -5 per win tonight. Switch each on or off per raid." },
       { "BIS lists", "Mark your BIS items (/slr bis); the leader sees them. One BIS win per slot per raid." },
-      { "The Murloc Derby", "When an item is handed out, the top rolls race as murlocs, then the winner is revealed." },
+      { "The Murloc Derby", "When an item is handed out, the top rolls race as murlocs, then the winner is revealed. The leader can turn it off for the raid, and you for yourself." },
       { "Sounds", "Pick a sound for each moment from a dropdown, and play it: the game's own, or a Spicy stinger." },
       { "Records", "Every raid (where, who came, who got what), the loot history shared with the guild, and the raiders: nights in the last 4 weeks and items won." },
       { "Test mode", "/slr test: a fake raid with fake players, to try everything solo. Lead a group and your real players join in: they get the test rolls and the Derby, and nothing is saved." },

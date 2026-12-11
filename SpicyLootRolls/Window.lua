@@ -249,7 +249,7 @@ end, build = function()
   local items = s and s.items or {}
   local leader = core.canLead()
 
-  local night = K.newCard("Tonight's bonuses")
+  local night = K.newCard("Tonight's raid")
   local zone = (s and s.zone) or (GetRealZoneText and GetRealZoneText()) or ""
   if core.isSecret(zone) then zone = "" end
   night.note = table.concat({ zone ~= "" and zone or "Tonight", plural(#roster, "in the group", "in the group") }, " · ")
@@ -258,6 +258,8 @@ end, build = function()
     { "tax", "Winner tax -5", "per item won tonight" } }) do
     night:add(K.toggle(m[2], m[3], function() return mods[m[1]] end, function(v) rolls.setMod(m[1], v) end), 1 / 3)
   end
+  night:add(K.toggle("Murloc Derby", "the award race, for everyone", function() return rolls.raidDerby(s) end,
+    function(v) rolls.setMod("derby", v) end), 1 / 3)
 
   local list = K.newCard("Items")
   list.note = plural(#items, "item")
@@ -510,11 +512,12 @@ end }
 -- Settings: rolls
 PAGE[#PAGE + 1] = { id = "rolls", label = "Rolls", build = function()
   local p = core.db.profile
-  local bonus = K.newCard("Bonuses for a new raid")
-  bonus:add(K.para("What each raid starts with. The leader can still change them for the night on Tonight's loot.", 12, C.muted), 1)
+  local bonus = K.newCard("A new raid starts with")
+  bonus:add(K.para("When you lead. You can still change them for the night on Tonight's loot.", 12, C.muted), 1)
   for _, m in ipairs({ { "regular", "Regular +5", "Came 3 of the last 4 weeks (tracked by the addon)" },
     { "badluck", "Bad luck +5", "For each earlier roll on the same item they lost" },
-    { "tax", "Winner tax -5", "For each item they've already won tonight" } }) do
+    { "tax", "Winner tax -5", "For each item they've already won tonight" },
+    { "derby", "The Murloc Derby", "The award race for everyone in the raid. Off: everyone gets a chat line instead." } }) do
     bonus:add(K.toggle(m[2], m[3], function() return p.mods[m[1]] end, function(v) p.mods[m[1]] = v end), 1)
   end
   local timing = K.newCard("Timers")
@@ -563,7 +566,8 @@ PAGE[#PAGE + 1] = { id = "look", label = "Look", build = function()
         or "The roll windows (roll control, results, the popup, the Derby) look like WoW's own dialogs."
     end), 1)
   local flair = K.newCard("Flair")
-  flair:add(ptoggle("derby", "The Murloc Derby", "When an item is handed out, the top rollers race as murlocs before the winner is revealed."), 1)
+  flair:add(ptoggle("derby", "Show me the Murloc Derby", "When an item is handed out, the top rollers race as murlocs before the winner is revealed. "
+    .. "Just for you: off, you get a chat line instead. (The raid leader can also turn it off for the whole raid.)"), 1)
   flair:add(K.toggle("Minimap button", "Click: this window. Right-click: your BIS list.",
     function() return not p.minimap.hide end, function(v) p.minimap.hide = not v; ns.ui.updateMinimap() end), 1)
   local preview = K.newCard(nil)

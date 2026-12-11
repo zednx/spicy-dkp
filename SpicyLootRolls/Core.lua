@@ -14,11 +14,11 @@ core.FONT_HEAD = core.MEDIA .. "Fonts\\Bangers.ttf"
 local DEFAULTS = {
   profile = {
     theme = "classic", -- "classic" (Classic WoW, the default) or "spicy" (Modern)
-    derby = true, -- the Murloc Derby when an item is awarded
+    derby = true, -- my own choice: show the Murloc Derby when an item is awarded (else a chat line)
     sound = true,
     sounds = {}, -- moment -> library key (Sounds.lua)
     minimap = { hide = false, angle = 205 },
-    mods = { regular = true, badluck = true, tax = false },
+    mods = { regular = true, badluck = true, tax = false, derby = true }, -- derby: the leader's, for the raid
     rollSeconds = 30,
     roundSeconds = 20,
     minQuality = 4, -- items of this quality and up go on the loot list by themselves

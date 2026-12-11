@@ -12,7 +12,7 @@ First test build.
 - **Results:** BIS > MS > OS, armor matching (someone who can wear heavier armor is flagged and placed after those who can't), BIS on that slot already won tonight, a BIS on that slot in the last 3 months, regulars, BIS lists. Officers can overrule.
 - **Session bonuses** the leader turns on per night: Regular +5, Bad luck +5 per earlier lost roll on the item, Winner tax -5 per item won tonight.
 - **BIS lists** players mark themselves, shared with the guild; **loot history** shared guild-wide (only accepted from officers and raid leaders).
-- **Murloc Derby:** the top rollers race as murlocs before the winner is revealed.
+- **Murloc Derby:** the top rollers race as murlocs before the winner is revealed. The raid leader can turn it off for the raid, and each player for themselves.
 - **Sounds** for opening a roll, counted rolls, rounds, the derby and the award: a dropdown for each, from game sounds and Spicy stingers.
 - **Test mode:** `/slr test` scenarios with a fake raid, so you can try everything solo. Started by the leader in a group, the group's real players join in: their addons get the rolls (marked TEST), their answers and `/roll`s count, and they see the Derby. Nobody's addon saves anything from it.
 - Classic WoW and Modern looks, a minimap button, and in-game patch notes (`/slr news`).

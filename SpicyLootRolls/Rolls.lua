@@ -77,6 +77,14 @@ function rolls.newSession(force)
   return s
 end
 
+-- Does the leader run the Murloc Derby this raid? (each player can still turn it off for themselves)
+function rolls.raidDerby(s)
+  s = s or rolls.session()
+  local m = s and s.mods
+  if m and m.derby ~= nil then return m.derby end
+  return core.db.profile.mods.derby ~= false
+end
+
 function rolls.setMod(key, on)
   local s = rolls.newSession()
   s.mods[key] = on and true or false
@@ -490,7 +498,7 @@ function rolls.award(guid, de)
     winner and winner.roll, winner and winner.total, de, modText)
   -- the Derby's runners: the winner first, then the next best (up to 4)
   local runners = {}
-  if winner then
+  if winner and rolls.raidDerby(s) then
     runners[1] = { name = winner.name, class = winner.class, total = winner.total }
     for _, e in ipairs(res.entries) do
       if #runners >= 4 then break end
@@ -644,7 +652,8 @@ core.msg.W = function(sender, f)
   end)
 end
 
--- An item was handed out: close our popup, the Derby (or a chat line), and a sound
+-- An item was handed out: close our popup, the Derby (or a chat line), and a sound. The Derby plays
+-- when the leader ran it for the raid (sent runners) and we haven't turned it off for ourselves.
 function rolls.onAward(d)
   if rolls.incoming and rolls.incoming.id == d.id then rolls.incoming = nil; core.fire("popup") end
   if d.test == nil then d.test = ns.test.active end
