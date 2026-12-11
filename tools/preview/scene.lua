@@ -98,6 +98,8 @@ function PREVIEW.run(env)
 		DRUID = { r = 1, g = 0.49, b = 0.04 },
 	}
 	ITEM_QUALITY_COLORS = { [3] = { r = 0, g = 0.44, b = 0.87 }, [4] = { r = 0.64, g = 0.21, b = 0.93 }, [5] = { r = 1, g = 0.5, b = 0 } }
+	-- SLR_CLEAN=1: no test markers (TEST MODE banner, the popup's TEST line), for listing screenshots
+	ns.test.quiet = os.getenv("SLR_CLEAN") == "1"
 	local kind, name = shown:match("^([%w]+):?(.*)$")
 	local function only(...)
 		local keep = {}

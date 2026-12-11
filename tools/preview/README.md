@@ -47,3 +47,7 @@ Quadrata is a commercial font, so it must not be committed.
 Without it, **Marcellus** stands in (`fonts-free/`, SIL Open Font License, free to share): the
 closest free look-alike, with nearly the same width, so text wraps about the same. Its numbers sit
 on the line where Friz's dip ("60" against "6o").
+
+## Listing screenshots
+
+`bash tools/preview/listing.sh` makes the CurseForge screenshots in `docs/screenshots/`: the main window's pages and the roll windows in both looks, cropped to the window, without the test markers (`SLR_CLEAN=1`). Needs Pillow too.

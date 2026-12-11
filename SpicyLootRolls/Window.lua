@@ -160,7 +160,7 @@ local function ptoggle(key, label, desc)
 end
 
 local function testBanner()
-  if not ns.test.active then return nil end
+  if not ns.test.active or ns.test.quiet then return nil end -- quiet: the preview's listing shots
   local c = K.newCard(nil)
   local tail = ns.test.group and " Nothing is saved; your group sees the rolls as tests." or " Nothing is saved or shared."
   c:add(K.para(gold("TEST MODE") .. "  " .. (ns.test.label or "") .. tail, 13), 0.74)

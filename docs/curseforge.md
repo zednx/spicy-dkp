@@ -18,7 +18,7 @@ Everything to fill in when creating the project at <https://authors.curseforge.c
 | Game version for the file | WoW Forever |
 | Release type | **Beta** for 0.1.0 (not tried in a real raid yet), Release after that |
 
-Screenshots: `docs/screenshots/` (1920x1080, the Classic WoW look, plain: no captions): the Home page, tonight's loot, the roll popup, the results, the raids record and the BIS list. Made with the preview tool (`node tools/preview/shot.js <screen> out.png`), cropped to 16:9.
+Screenshots: `docs/screenshots/`, cropped to the window with no background and no test markers: the main window's pages (`page-*`: Home, tonight's loot, raids, raiders, BIS list) and the roll windows in both looks (`classic-*`, `modern-*`: popup, popup with BIS locked, results, results with chat rounds, roll control). Made again with `bash tools/preview/listing.sh`. The preview draws item icons as empty squares; in game they're the real icons.
 
 ## Automatic uploads
 
