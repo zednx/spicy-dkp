@@ -1,6 +1,11 @@
 -- Spicy Loot Rolls: test mode. A fake raid, fake loot and fake players answering and rolling, fed
 -- through the same code a real raid uses (rolls.answer, rolls.onSystem, the "V!" handler), so you can
--- try every screen solo. Nothing is saved, synced or posted to chat while it runs.
+-- try every screen solo. Nothing is saved or synced while it runs.
+--
+-- A group test: started by the leader (or an assistant) while in a group, the group's real players
+-- join the fake raid. Their addons get the real roll popup (marked TEST), their answers and real
+-- /rolls count, round calls go to raid chat with "[Test]", and the award plays their Derby. Fake
+-- players fill the raid up to 20. Their addons save nothing from it either.
 --   /slr test solo | rolls | tie | lock | pug | regular | derby | stop
 local _, ns = ...
 local testMode = {}
@@ -41,16 +46,31 @@ local PLAN = {
 
 local function guidFor(i) return string.format("Player-1-%08X", 0x0F000000 + i) end
 
-local function setup(scenario)
+local RAID_SIZE = 20
+
+-- real: the group's real players (core.roster before the test began), for a group test
+local function setup(scenario, real)
   local _, myClass = UnitClass("player")
   local me = { name = core.short(UnitName("player")), guid = UnitGUID("player"), class = myClass,
     leader = true, online = true, guild = true, addon = true }
   test.me = me
   local roster = { me }
+  local taken = { [me.name] = true }
+  for _, m in ipairs(real or {}) do
+    if m.guid and m.guid ~= me.guid and not taken[m.name] then
+      roster[#roster + 1] = { name = m.name, guid = m.guid, class = m.class, unit = m.unit, online = m.online,
+        guild = m.guild, real = true }
+      taken[m.name] = true
+    end
+  end
+  test.realCount = #roster - 1
   local nobodyHasIt = scenario == "pug"
   for i, p in ipairs(PEOPLE) do
-    roster[#roster + 1] = { name = p[1], guid = guidFor(i), class = p[2], guild = p[3],
-      addon = p[4] and not nobodyHasIt, regular = p[5], online = true }
+    if #roster >= RAID_SIZE then break end
+    if not taken[p[1]] then
+      roster[#roster + 1] = { name = p[1], guid = guidFor(i), class = p[2], guild = p[3],
+        addon = p[4] and not nobodyHasIt, regular = p[5], online = true }
+    end
   end
   test.roster = roster
   test.officer = true
@@ -66,9 +86,9 @@ local function setup(scenario)
   for _, m in ipairs(roster) do byName[m.name] = m end
   local function past(daysAgo, item, winner, tier, losers)
     local id = "test-" .. daysAgo .. "-" .. item
-    local w = byName[winner]
+    local w = byName[winner] or me
     local ls = {}
-    for _, n in ipairs(losers or {}) do ls[#ls + 1] = byName[n].guid end
+    for _, n in ipairs(losers or {}) do if byName[n] then ls[#ls + 1] = byName[n].guid end end
     store.history[id] = { id = id, t = now - daysAgo * rules.DAY, item = "item:" .. item, itemID = item,
       slot = rules.slot(core.itemInfo(item)) or "Chest", winner = w.guid, winnerName = w.name, winnerClass = w.class,
       tier = tier, total = 80, losers = ls }
@@ -78,7 +98,7 @@ local function setup(scenario)
   past(14, ITEMS.robe, "Ozzle", "MS", { "Lirael", "Ashveil" })
   past(21, ITEMS.robe, "Tamsin", "MS", { "Lirael" })
   for _, n in ipairs({ "Ashveil", "Brannoc", "Nyra" }) do
-    store.bis[byName[n].guid] = { name = n, t = now, items = { [ITEMS.robe] = now } }
+    if byName[n] then store.bis[byName[n].guid] = { name = n, t = now, items = { [ITEMS.robe] = now } } end
   end
   test.store = store
   -- three earlier raids, a week apart
@@ -118,7 +138,7 @@ local function setup(scenario)
   item(ITEMS.gloves, "dropped", "done", "Ashveil", "BIS")
   item(ITEMS.medallion, "looted by Grisk", "de")
   item(ITEMS.mace, "dropped")
-  s.wins[byName.Ashveil.guid] = 1
+  if byName.Ashveil then s.wins[byName.Ashveil.guid] = 1 end
   if scenario == "lock" then s.bisWins[me.guid] = { Chest = 1 } end
 end
 
@@ -140,18 +160,38 @@ function testMode.start(scenario)
   if not LABELS[scenario] then core.chat("Test scenarios: solo, rolls, tie, lock, pug, regular, derby, stop.") return end
   if ns.rolls.current and not test.active then core.chat("Finish your real roll first.") return end
   testMode.stop(true)
+  -- with the group? Only the leader or an assistant can (the group's addons only listen to them).
+  local real, group = nil, false
+  if IsInGroup() and core.db.profile.testGroup ~= false then
+    if core.canLead() then real, group = core.roster(), true
+    else core.chat("Only the group's leader or an assistant can include the group in a test, so this one is just yours.") end
+  end
   test.active = true
+  test.group = group
   test.scenario = scenario
-  test.label = "Scenario \"" .. scenario .. "\": " .. LABELS[scenario]
   test.timers = (test.timers or 0) + 1
-  setup(scenario)
+  setup(scenario, real)
+  test.label = "Scenario \"" .. scenario .. "\": " .. LABELS[scenario]
+  if group then
+    test.label = test.label .. " With your group (" .. test.realCount .. " real player" .. (test.realCount == 1 and "" or "s") .. ")."
+  end
   ns.rolls.addonUsers = {}
-  core.chat("Test mode: " .. LABELS[scenario] .. " Nothing is saved or shared. /slr test stop ends it.")
+  if group then
+    core.send("GROUP", "T", "on", LABELS[scenario])
+    core.chat("Group test: " .. LABELS[scenario] .. " Your group's addons get the rolls, marked as tests. Nothing is saved. /slr test stop ends it.")
+  else
+    core.chat("Test mode: " .. LABELS[scenario] .. " Nothing is saved or shared. /slr test stop ends it.")
+  end
   if scenario == "derby" then
-    local d = { winner = "Ashveil", class = "MAGE", info = core.itemInfo(ITEMS.robe), tier = "BIS", roll = 71,
-      total = 76, mods = "+5 regular", runners = {
-        { name = "Ashveil", class = "MAGE", total = 76 }, { name = "Brannoc", class = "PALADIN", total = 92 },
-        { name = "Nyra", class = "PRIEST", total = 88 }, { name = "Lirael", class = "PRIEST", total = 73 } } }
+    local runners = {
+      { name = "Ashveil", class = "MAGE", total = 76 }, { name = "Brannoc", class = "PALADIN", total = 92 },
+      { name = "Nyra", class = "PRIEST", total = 88 }, { name = "Lirael", class = "PRIEST", total = 73 } }
+    local d = { id = "t" .. math.random(10000, 99999), winner = "Ashveil", class = "MAGE", info = core.itemInfo(ITEMS.robe),
+      tier = "BIS", roll = 71, total = 76, mods = "+5 regular", runners = runners, test = true }
+    if group then
+      ns.rolls.sendAward(d.id, "item:" .. ITEMS.robe, d.winner, d.class, d.tier, d.roll, d.total, false, d.mods)
+      ns.rolls.sendRunners(d.id, runners)
+    end
     ns.derby.play(d)
     return
   end
@@ -168,7 +208,9 @@ end
 
 function testMode.stop(quiet)
   if not test.active then return end
+  if test.group then core.send("GROUP", "T", "off") end
   test.active = false
+  test.group = false
   test.timers = (test.timers or 0) + 1 -- cancels pending fake answers
   ns.rolls.current, ns.rolls.incoming = nil, nil
   ns.rolls.addonUsers = {}
@@ -187,7 +229,7 @@ function test.loopback(channel, msg)
   local f = core.split(msg)
   if f[1] == "V?" then
     for _, m in ipairs(test.roster) do
-      if m.addon and m ~= test.me then
+      if m.addon and m ~= test.me and not m.real then
         after(0.2 + math.random() * 1.5, function()
           core.msg["V!"]({ guid = m.guid, name = m.name, channel = "RAID" }, { "V!", m.guid, core.VERSION })
         end)
@@ -203,7 +245,7 @@ function test.onOpen(r)
   for i, m in ipairs(test.roster) do
     local plan = PLAN[m.name]
     if scenario == "tie" and (m.name == "Brannoc" or m.name == "Nyra") then plan = { "BIS", 80 } end
-    if m.addon and m ~= test.me and plan then
+    if m.addon and m ~= test.me and not m.real and plan then
       after(1 + i * 0.35 + math.random() * 1.5, function()
         ns.rolls.answer(m.guid, plan[1])
         if plan[2] then after(0.4, function() ns.rolls.onSystem(rollLine(m.name, plan[2])) end) end
@@ -216,7 +258,7 @@ end
 function test.onRound(r, tier)
   for _, m in ipairs(test.roster) do
     local plan = PLAN[m.name]
-    if not m.addon and m ~= test.me and plan and plan[1] == tier and plan[2] then
+    if not m.addon and m ~= test.me and not m.real and plan and plan[1] == tier and plan[2] then
       after(1 + math.random() * 3, function() ns.rolls.onSystem(rollLine(m.name, plan[2])) end)
     end
   end

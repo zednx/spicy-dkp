@@ -10,6 +10,8 @@
 --   A  id, tier             a player's choice (to the leader)
 --   W  id, item, winner, class, tier, roll, total, de, mods          an item is handed out
 --   D  id, "name:class:total,..."   the Derby's runners
+--   T  on|off, label        the leader started or stopped a group test
+-- In a group test (Test.lua), O and W end with an extra "T" field: the group's players see a test roll.
 local _, ns = ...
 local rolls = {}
 ns.rolls = rolls
@@ -235,7 +237,9 @@ function rolls.post(text, warning)
   if warning and IsInRaid() and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then channel = "RAID_WARNING" end
   table.insert(rolls.posted, { channel = channel or "SAY", text = text, warning = warning })
   if #rolls.posted > 6 then table.remove(rolls.posted, 1) end
-  if ns.test.active or not channel then
+  if ns.test.active and ns.test.group and channel then
+    pcall(SendChatMessage, "[Test] " .. text, channel)
+  elseif ns.test.active or not channel then
     core.chat("|cffff7f00[" .. (warning and "Raid Warning" or "Raid") .. "]|r " .. text .. (ns.test.active and " |cff888888(test: not sent)|r" or ""))
   else
     pcall(SendChatMessage, text, channel)
@@ -287,7 +291,7 @@ function rolls.start(index)
   end
   h.markAttendance(guids)
   rolls.checkAddons()
-  core.send("GROUP", "O", r.id, it.item, secs)
+  if ns.test.active then core.send("GROUP", "O", r.id, it.item, secs, "T") else core.send("GROUP", "O", r.id, it.item, secs) end
   local list = {}
   local mine
   for _, m in ipairs(core.roster()) do
@@ -309,7 +313,8 @@ function rolls.start(index)
     end
   end
   rolls.onOpen({ id = r.id, item = it.item, secs = secs, leader = core.myName(), mine = true,
-    mods = mine and mine.mods or {}, modTotal = mine and mine.total or 0, locked = mine and mine.locked })
+    mods = mine and mine.mods or {}, modTotal = mine and mine.total or 0, locked = mine and mine.locked,
+    test = ns.test.active })
   core.fire("roll")
   core.fire("changed")
   if ns.test.active then ns.test.onOpen(r) end
@@ -481,8 +486,8 @@ function rolls.award(guid, de)
   if not de then
     if giveLoot(it.item, winner.name) then core.chat("Gave " .. r.info.link .. " to " .. winner.name .. ".") end
   end
-  core.send("GROUP", "W", r.id, it.item, winner and winner.name or "", winner and winner.class or "",
-    winner and winner.tier or "", winner and winner.roll or 0, winner and winner.total or 0, de and 1 or 0, modText)
+  rolls.sendAward(r.id, it.item, winner and winner.name, winner and winner.class, winner and winner.tier,
+    winner and winner.roll, winner and winner.total, de, modText)
   -- the Derby's runners: the winner first, then the next best (up to 4)
   local runners = {}
   if winner then
@@ -491,15 +496,24 @@ function rolls.award(guid, de)
       if #runners >= 4 then break end
       if e.guid ~= winner.guid then runners[#runners + 1] = { name = e.name, class = e.class, total = e.total } end
     end
-    local packed = {}
-    for _, x in ipairs(runners) do packed[#packed + 1] = table.concat({ x.name, x.class or "", x.total }, ":") end
-    core.send("GROUP", "D", r.id, table.concat(packed, ","))
+    rolls.sendRunners(r.id, runners)
   end
   rolls.onAward({ id = r.id, info = r.info, winner = winner and winner.name, class = winner and winner.class,
     tier = winner and winner.tier, roll = winner and winner.roll, total = winner and winner.total, de = de,
     mods = modText, runners = runners })
   core.fire("roll")
   core.fire("changed")
+end
+
+-- The award and the Derby's runners, to the group (W, then D)
+function rolls.sendAward(id, item, name, class, tier, roll, total, de, modText)
+  local test = ns.test.active and "T" or nil
+  core.send("GROUP", "W", id, item, name or "", class or "", tier or "", roll or 0, total or 0, de and 1 or 0, modText or "", test)
+end
+function rolls.sendRunners(id, runners)
+  local packed = {}
+  for _, x in ipairs(runners) do packed[#packed + 1] = table.concat({ x.name, x.class or "", x.total or 0 }, ":") end
+  core.send("GROUP", "D", id, table.concat(packed, ","))
 end
 
 function rolls.cancel()
@@ -539,7 +553,24 @@ core.msg.O = function(sender, f)
   if not core.canLead(sender.name) then return end
   local id, item, secs = core.safeText(f[3], 10), core.safeItemString(f[4]), core.safeNumber(f[5], 5, 180)
   if not (id and item and secs) then return end
-  rolls.onOpen({ id = id, item = item, secs = secs, leader = sender.name })
+  rolls.onOpen({ id = id, item = item, secs = secs, leader = sender.name, test = f[6] == "T" })
+end
+
+-- A leader's group test starting or stopping: say so, and close its popup when it stops
+rolls.testBy = nil
+core.msg.T = function(sender, f)
+  if not core.canLead(sender.name) then return end
+  if f[3] == "on" then
+    rolls.testBy = sender.name
+    local label = core.safeText(f[4], 120)
+    core.chat(sender.name .. " started a Spicy Loot Rolls test with the group" .. (label and (": " .. label) or ".")
+      .. " The rolls you get are pretend: answer them as you like. Nothing is saved.")
+  elseif f[3] == "off" then
+    if rolls.testBy then core.chat(sender.name .. "'s test is over.") end
+    rolls.testBy = nil
+    local inc = rolls.incoming
+    if inc and inc.test and inc.leader == sender.name then rolls.incoming = nil; core.fire("popup") end
+  end
 end
 
 core.msg.M = function(sender, f)
@@ -574,7 +605,7 @@ function rolls.choose(tier)
   inc.answer = tier
   if inc.mine then rolls.answer(core.myGUID(), tier) else core.send("GROUP", "A", inc.id, tier) end
   if tier ~= "PASS" then
-    if ns.test.active and IsInGroup() then ns.test.myRoll()
+    if ns.test.active and IsInGroup() and not ns.test.group then ns.test.myRoll()
     else
       local roll = RandomRoll or (C_RandomRoll and C_RandomRoll.Roll)
       if roll then pcall(roll, 1, 100) end
@@ -607,7 +638,7 @@ core.msg.W = function(sender, f)
       id = id, info = core.itemInfo(item), winner = core.safeText(f[5], 40), class = core.safeText(f[6], 20),
       tier = rules.TIER_RANK[f[7]] and f[7] or nil, roll = core.safeNumber(f[8], 0, 100),
       total = core.safeNumber(f[9], -999, 999), de = f[10] == "1", mods = core.safeText(f[11], 80),
-      runners = derbyRunners[id] or {},
+      runners = derbyRunners[id] or {}, test = f[12] == "T",
     })
     derbyRunners[id] = nil
   end)
@@ -616,7 +647,9 @@ end
 -- An item was handed out: close our popup, the Derby (or a chat line), and a sound
 function rolls.onAward(d)
   if rolls.incoming and rolls.incoming.id == d.id then rolls.incoming = nil; core.fire("popup") end
-  if d.de then core.chat((d.info and d.info.link or "The item") .. " will be disenchanted.") return end
+  if d.test == nil then d.test = ns.test.active end
+  local tag = d.test and " |cff888888(test)|r" or ""
+  if d.de then core.chat((d.info and d.info.link or "The item") .. " will be disenchanted." .. tag) return end
   if not d.winner then return end
   if d.winner == core.myName() then core.sound("won") end
   if core.db.profile.derby and ns.derby and #(d.runners or {}) > 0 then
@@ -624,6 +657,6 @@ function rolls.onAward(d)
   else
     core.sound("award")
     core.chat(string.format("%s wins %s (%s %s%s).", d.winner, d.info and d.info.link or "the item",
-      d.tier or "", tostring(d.total or ""), (d.mods and d.mods ~= "") and (", " .. d.mods) or ""))
+      d.tier or "", tostring(d.total or ""), (d.mods and d.mods ~= "") and (", " .. d.mods) or "") .. tag)
   end
 end

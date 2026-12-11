@@ -18,7 +18,7 @@ notes.list = {
       { "The Murloc Derby", "When an item is handed out, the top rolls race as murlocs, then the winner is revealed." },
       { "Sounds", "Pick a sound for each moment from a dropdown, and play it: the game's own, or a Spicy stinger." },
       { "Records", "Every raid (where, who came, who got what), the loot history shared with the guild, and the raiders: nights in the last 4 weeks and items won." },
-      { "Test mode", "/slr test: a fake raid with fake players, to try everything solo." },
+      { "Test mode", "/slr test: a fake raid with fake players, to try everything solo. Lead a group and your real players join in: they get the test rolls and the Derby, and nothing is saved." },
     },
     fixed = {},
   },

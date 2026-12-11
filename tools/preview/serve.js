@@ -8,7 +8,7 @@ const C = require('./common');
 
 const port = Number(process.argv[2]) || 5174;
 const PAGES = ['home', 'loot+test', 'bis', 'raids+test', 'history+test', 'raiders+test', 'rolls', 'sound', 'look', 'test', 'about', 'news'];
-const OTHERS = [['raid', 'Roll windows'], ['control', 'Roll control'], ['results', 'Results'], ['popup', 'Popup'], ['popup:lock', 'Popup: BIS locked'],
+const OTHERS = [['raid', 'Roll windows'], ['control', 'Roll control'], ['results', 'Results'], ['popup', 'Popup'], ['popup:lock', 'Popup: BIS locked'], ['popup:raider', 'Popup: group test'],
   ['results:tie', 'Results: tie'], ['results:pug', 'Results: pug rounds'], ['derby', 'Derby: racing'], ['derby:end', 'Derby: winner']];
 
 function serverUrl(kind, name) {

@@ -5,7 +5,7 @@
 -- sound, look, test, about, news; page:<id>+test in a test raid), and the roll windows in a test
 -- raid (/slr test rolls): raid (control, results and the popup together), control, results, popup,
 -- derby (the race part way), derby:end (the winner revealed); popup:lock (BIS already won tonight),
--- results:pug (chat rounds). Add "@modern" for the roll windows' Modern look.
+-- results:pug (chat rounds), popup:raider (a raider's popup in the leader's group test). Add "@modern" for the roll windows' Modern look.
 -- clicks: object ids to click, in turn, after the screen opens ("12,340"): the preview's
 -- interactivity (the same run replayed, then those clicks: ids come out the same every time)
 local screen, out, tall, clicks = arg[1] or "raid", arg[2] or "scene.json", arg[3] == "tall", arg[4] or ""
@@ -112,6 +112,23 @@ function PREVIEW.run(env)
 		settle()
 		only()
 		if tall then ns.window.frame:SetHeight(H / 0.85 - 40); ns.window.show(id ~= "" and id or "home", true) end
+	elseif shown == "popup:raider" then
+		-- a raider's popup in the leader's group test
+		IsInGroup = function() return true end
+		IsInRaid = function() return true end
+		UnitIsGroupLeader = function(unit) return unit ~= "player" end
+		GetRaidRosterInfo = function(i)
+			if i == 1 then return "Tester", 0, 1, 60, "Warrior", "WARRIOR", "Molten Core", true end
+			if i == 2 then return "Lead", 2, 1, 60, "Mage", "MAGE", "Molten Core", true end
+		end
+		ns.core.receive("T~Player-1-000000AA~on~Fake players answer and roll.", "RAID", "Lead")
+		ns.core.receive("O~Player-1-000000AA~555111~item:19145~30~T", "RAID", "Lead")
+		ns.core.receive("M~Player-1-000000AA~555111~1~1~Player-1-00000001:5:5:0:0:0", "RAID", "Lead")
+		settle()
+		ns.window.hide()
+		ui.open("popup")
+		only("popup")
+		place(ui.windows.popup, "CENTER", 0, 0)
 	elseif kind == "raid" or kind == "control" or kind == "results" or kind == "popup" then
 		test.start(name ~= "" and name or "rolls")
 		settle()

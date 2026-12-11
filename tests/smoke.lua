@@ -513,6 +513,131 @@ step("messages from others are checked", function()
   assert(ns.history.hasBis("Player-9-0000BEEF", 16853), "a BIS list wasn't taken")
 end)
 
+-- A group: the real players behind raid1-3 (name, rank, class, GUID)
+local function inRaid(people)
+  IsInGroup = function() return true end
+  IsInRaid = function() return true end
+  GetRaidRosterInfo = function(i)
+    local p = people[i]; if not p then return nil end
+    return p[1], p[2], 1, 60, p[3], p[3], "Molten Core", true
+  end
+  UnitGUID = function(unit)
+    local i = tonumber(tostring(unit):match("^raid(%d+)$"))
+    if i and people[i] then return people[i][4] end
+    return "Player-1-00000001"
+  end
+  UnitIsGroupLeader = function(unit)
+    if unit == "player" then return people[1][2] == 2 end
+    return true
+  end
+end
+local function outOfRaid()
+  IsInGroup = function() return false end
+  IsInRaid = function() return false end
+  UnitGUID = function() return "Player-1-00000001" end
+  UnitIsGroupLeader = function() return true end
+end
+local function sentSince(n, pattern)
+  for i = n + 1, #sentAddon do if sentAddon[i].msg:match(pattern) then return sentAddon[i] end end
+end
+
+step("group test, the leader: the real players get the roll, nothing is saved", function()
+  local core = ns.core
+  inRaid({ { "Tester", 2, "WARRIOR", "Player-1-00000001" }, { "Bob", 0, "PRIEST", "Player-1-0000000B" },
+    { "Carl", 0, "WARRIOR", "Player-1-0000000C" } })
+  local saved = #ns.history.entries()
+  local a0, c0, before = #sentAddon, #sentChat, rolled
+  SlashCmdList.SPICYLOOTROLLS("test rolls")
+  assert(ns.test.active and ns.test.group, "not a group test")
+  assert(ns.test.realCount == 2, "real players: " .. tostring(ns.test.realCount))
+  assert(#ns.test.roster == 20, "raid size " .. #ns.test.roster)
+  assert(sentSince(a0, "^T~Player%-1%-00000001~on~"), "the group wasn't told")
+  runAll(3)
+  local r = ns.rolls.current
+  assert(r, "no roll open")
+  local o = sentSince(a0, "^O~")
+  assert(o and o.channel == "RAID" and o.msg:match("~T$"), "the roll didn't go to the raid as a test: " .. tostring(o and o.msg))
+  -- Bob has the addon: answers the check and the popup, then really rolls
+  core.receive("V!~Player-1-0000000B~0.1.0", "RAID", "Bob")
+  assert(ns.rolls.addonUsers["Player-1-0000000B"], "Bob's V! not heard")
+  core.receive("A~Player-1-0000000B~" .. r.id .. "~MS", "RAID", "Bob")
+  assert(r.answers["Player-1-0000000B"], "Bob's answer not heard")
+  fire("CHAT_MSG_SYSTEM", "Bob rolls 64 (1-100)")
+  assert(r.rolls["Player-1-0000000B"] and r.rolls["Player-1-0000000B"].roll == 64, "Bob's roll not counted")
+  -- a stranger's answer and guild history are still ignored in a test
+  core.receive("A~Player-9-0000BEEF~" .. r.id .. "~BIS", "RAID", "Stranger")
+  assert(not r.answers["Player-9-0000BEEF"], "a stranger's answer counted")
+  core.receive("H~Player-1-0000000B~x9~1700000000~item:19145~Chest~Player-1-0000000B~Bob~PRIEST~BIS~99~0", "GUILD", "Bob")
+  -- Carl has no addon: a chat round in raid chat, marked as a test, and his /roll counts
+  assert(#ns.rolls.missing() >= 1, "Carl not missing")
+  ns.rolls.startRound("BIS")
+  assert(sentChat[#sentChat] and sentChat[#sentChat].text:match("^%[Test%] "), "round call not posted as a test")
+  fire("CHAT_MSG_SYSTEM", "Carl rolls 33 (1-100)")
+  assert(r.rolls["Player-1-0000000C"], "Carl's chat roll not counted")
+  -- our own answer is a real /roll now
+  ns.rolls.choose("OS")
+  assert(rolled == before + 1, "our roll wasn't a real /roll")
+  runAll(12)
+  local a1 = #sentAddon
+  ns.rolls.award("Player-1-0000000B")
+  local w = sentSince(a1, "^W~")
+  assert(w and w.msg:match("~T$"), "the award wasn't marked as a test: " .. tostring(w and w.msg))
+  assert(sentSince(a1, "^D~"), "no Derby runners")
+  runAll(5)
+  for i = a0 + 1, #sentAddon do assert(sentAddon[i].channel ~= "GUILD", "a group test sent to the guild: " .. sentAddon[i].msg) end
+  local a2 = #sentAddon
+  SlashCmdList.SPICYLOOTROLLS("test stop")
+  assert(sentSince(a2, "^T~Player%-1%-00000001~off"), "the group wasn't told the test is over")
+  assert(#ns.history.entries() == saved, "a group test saved history")
+  for _, e in ipairs(ns.history.entries()) do assert(e.id ~= "x9", "guild history taken during a test") end
+  assert(#sentChat > c0, "")
+  -- the Derby scenario plays for the group too
+  local a3 = #sentAddon
+  SlashCmdList.SPICYLOOTROLLS("test derby")
+  assert(sentSince(a3, "^W~.*~T$") and sentSince(a3, "^D~"), "the Derby wasn't sent to the group")
+  SlashCmdList.SPICYLOOTROLLS("test stop")
+  -- not the leader: the test is just ours
+  inRaid({ { "Tester", 0, "WARRIOR", "Player-1-00000001" }, { "Lead", 2, "MAGE", "Player-1-000000AA" } })
+  UnitIsGroupAssistant = function() return false end
+  local a4 = #sentAddon
+  SlashCmdList.SPICYLOOTROLLS("test solo")
+  assert(ns.test.active and not ns.test.group, "a raider's test included the group")
+  assert(not sentSince(a4, "^T~"), "a raider's test told the group")
+  SlashCmdList.SPICYLOOTROLLS("test stop")
+end)
+
+step("group test, a raider: a test roll from the leader", function()
+  local core = ns.core
+  inRaid({ { "Tester", 0, "WARRIOR", "Player-1-00000001" }, { "Lead", 2, "MAGE", "Player-1-000000AA" } })
+  local saved = #ns.history.entries()
+  core.receive("T~Player-1-000000AA~on~Fake players answer and roll.", "RAID", "Lead")
+  assert(ns.rolls.testBy == "Lead", "test start not heard")
+  core.receive("O~Player-1-000000AA~555111~item:19145~30~T", "RAID", "Lead")
+  local inc = ns.rolls.incoming
+  assert(inc and inc.test and inc.id == "555111", "no test popup")
+  ns.ui.open("popup")
+  assert(shown("popup"), "popup not shown")
+  ns.ui.setTheme("spicy"); ns.ui.open("popup"); ns.ui.setTheme("classic")
+  local a0, before = #sentAddon, rolled
+  ns.rolls.choose("MS")
+  assert(sentSince(a0, "^A~Player%-1%-00000001~555111~MS$"), "our answer wasn't sent")
+  assert(rolled == before + 1, "no real /roll")
+  core.receive("W~Player-1-000000AA~555111~item:19145~Tester~WARRIOR~MS~50~50~0~~T", "RAID", "Lead")
+  core.receive("D~Player-1-000000AA~555111~Tester:WARRIOR:50,Ashveil:MAGE:40", "RAID", "Lead")
+  runAll(5)
+  assert(ns.rolls.incoming == nil, "popup still open after the award")
+  -- a second test roll, closed when the leader stops the test
+  core.receive("O~Player-1-000000AA~555222~item:16853~30~T", "RAID", "Lead")
+  assert(ns.rolls.incoming, "second roll")
+  core.receive("T~Player-1-000000AA~off", "RAID", "Lead")
+  assert(ns.rolls.incoming == nil and ns.rolls.testBy == nil, "the popup stayed after the test ended")
+  -- someone who isn't the leader can't start one
+  core.receive("T~Player-9-0000BEEF~on~x", "RAID", "Stranger")
+  assert(ns.rolls.testBy == nil, "a stranger started a test")
+  assert(#ns.history.entries() == saved, "a raider saved test history")
+  outOfRaid()
+end)
+
 if #errors > 0 then
   for _, e in ipairs(errors) do io.write("ERROR ", e, "\n") end
   failed = true

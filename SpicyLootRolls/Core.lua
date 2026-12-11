@@ -23,6 +23,7 @@ local DEFAULTS = {
     roundSeconds = 20,
     minQuality = 4, -- items of this quality and up go on the loot list by themselves
     shareGuild = true, -- loot history, attendance and BIS lists with the guild
+    testGroup = true, -- a test started while in a group includes the group (its players get the rolls)
     pos = {},
   },
   global = {
@@ -276,10 +277,24 @@ end
 
 function core.send(channel, kind, ...)
   local fields = { kind, core.myGUID() or "" }
-  for i = 1, select("#", ...) do fields[#fields + 1] = tostring((select(i, ...))):gsub(core.SEP, "") end
+  local n = select("#", ...)
+  while n > 0 and select(n, ...) == nil do n = n - 1 end -- trailing nils: no field
+  for i = 1, n do fields[#fields + 1] = tostring((select(i, ...))):gsub(core.SEP, "") end
   local msg = table.concat(fields, core.SEP)
   if #msg > 250 then return false end
-  if ns.test.active then return ns.test.loopback(channel, msg) end
+  if ns.test.active then
+    -- a group test: the roll messages really go to the group (marked as tests), the rest stays here
+    if ns.test.group and channel == "GROUP" and core.TEST_SENDS[kind] then core.sendRaw(channel, msg) end
+    return ns.test.loopback(channel, msg)
+  end
+  return core.sendRaw(channel, msg)
+end
+
+-- What a group test sends to the group, and what it listens to from the group
+core.TEST_SENDS = { ["V?"] = true, O = true, M = true, C = true, W = true, D = true, T = true }
+core.TEST_HEARS = { ["V!"] = true, A = true }
+
+function core.sendRaw(channel, msg)
   if channel == "GROUP" then channel = core.groupChannel() end
   if channel == "GUILD" and (not IsInGuild() or not core.db.profile.shareGuild) then return false end
   if not channel then return false end
@@ -294,6 +309,7 @@ function core.receive(msg, channel, sender)
   local kind, guid = f[1], f[2]
   local handler = core.msg[kind]
   if not handler then return end
+  if ns.test.active and not (ns.test.group and core.TEST_HEARS[kind]) then return end
   if guid == core.myGUID() then return end -- our own, already handled locally
   if type(guid) ~= "string" or not guid:match("^Player%-%d+%-%x+$") then return end
   handler({ guid = guid, name = core.short(sender), channel = channel }, f)
@@ -301,7 +317,6 @@ end
 
 core.on("CHAT_MSG_ADDON", function(prefix, msg, channel, sender)
   if core.isSecret(prefix) or prefix ~= core.PREFIX then return end
-  if ns.test.active then return end
   core.receive(msg, channel, sender)
 end)
 

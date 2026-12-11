@@ -567,7 +567,7 @@ function build.popup()
     c.fs:SetWordWrap(true)
     return c
   end
-  f.bisLine, f.bonusLine, f.lockLine = line(), line(), line()
+  f.testLine, f.bisLine, f.bonusLine, f.lockLine = line(), line(), line(), line()
 
   f.buttons = {}
   local bw = (inner - 18) / 4
@@ -599,6 +599,8 @@ function build.popup()
       c:SetShown(show)
       if show then c:ClearAllPoints(); c:SetPoint("TOPLEFT", pad, y); y = y - c:GetHeight() - 6 end
     end
+    f.testLine.fs:SetText(colored("TEST", "warn") .. "  " .. (d.mine and "Your own test roll." or ((d.leader or "The leader") .. " is testing Spicy Loot Rolls.")) .. " Nothing is saved.")
+    place(f.testLine, d.test or false)
     f.bisLine.fs:SetText("|T" .. RAID_STAR .. ":12|t On your " .. colored("BIS list", "gold"))
     place(f.bisLine, h.hasBis(core.myGUID(), info.id))
     if #d.mods > 0 then

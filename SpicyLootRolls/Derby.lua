@@ -100,7 +100,7 @@ function derby.play(d)
     end
   end
   f.finish:SetHeight(#runners * 46)
-  f.sub:SetText(d.info and d.info.link or "")
+  f.sub:SetText((d.info and d.info.link or "") .. (d.test and "  |cff888888(test)|r" or ""))
   f.banner:Hide()
   local cr, cg, cb = core.classColor(d.class)
   f.who:SetText(string.format("|cff%02x%02x%02x%s|r wins", math.floor(cr * 255), math.floor(cg * 255), math.floor(cb * 255), d.winner or "?"))

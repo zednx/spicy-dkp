@@ -162,7 +162,8 @@ end
 local function testBanner()
   if not ns.test.active then return nil end
   local c = K.newCard(nil)
-  c:add(K.para(gold("TEST MODE") .. "  " .. (ns.test.label or "") .. " Nothing is saved or shared.", 13), 0.74)
+  local tail = ns.test.group and " Nothing is saved; your group sees the rolls as tests." or " Nothing is saved or shared."
+  c:add(K.para(gold("TEST MODE") .. "  " .. (ns.test.label or "") .. tail, 13), 0.74)
   c:add(K.button("Stop test", function() ns.testMode.stop() end), 0.26)
   return c
 end
@@ -572,11 +573,14 @@ PAGE[#PAGE + 1] = { id = "look", label = "Look", build = function()
 end }
 
 -- Test mode
-PAGE[#PAGE + 1] = { id = "test", label = "Test mode", sig = function() return tostring(ns.test.active) .. tostring(ns.test.scenario) end,
+PAGE[#PAGE + 1] = { id = "test", label = "Test mode", sig = function()
+  return tostring(ns.test.active) .. tostring(ns.test.scenario) .. tostring(ns.test.group) .. tostring(IsInGroup())
+    .. tostring(core.db.profile.testGroup)
+end,
 build = function()
   local c = K.newCard("Try it without a raid")
-  c:add(K.para("A fake 20-player raid with its loot, so you can try everything solo. Nothing is saved or shared, and nothing "
-    .. "is posted in chat. Pick a scenario:", 13), 1)
+  c:add(K.para("A fake 20-player raid with its loot, so you can try everything solo. Nothing is saved, and on your own "
+    .. "nothing is shared or posted in chat. Pick a scenario:", 13), 1)
   for _, sc in ipairs({
     { "solo", "Solo", "You lead a fake raid: start rolls yourself" },
     { "rolls", "Rolls arriving", "Fake players answer and roll" },
@@ -591,7 +595,19 @@ build = function()
     c:add(K.para(muted(sc[3]), 12), 0.7)
   end
   if ns.test.active then c:add(K.button("Stop test", function() ns.testMode.stop() end), 0.3) end
-  return addCards({}, testBanner(), c)
+  local g = K.newCard("Test with your group")
+  g:add(ptoggle("testGroup", "Include my group",
+    "When you lead a group (or assist), your real players join the fake raid. Their addons get the roll popup, "
+    .. "marked TEST; their answers and /rolls count; round calls go to raid chat with [Test]; and they see the Derby. "
+    .. "Fake players fill the raid up to 20. Nobody's addon saves anything from it."), 1)
+  local status
+  if not core.db.profile.testGroup then status = muted("Off: tests are just yours.")
+  elseif not IsInGroup() then status = muted("You're not in a group, so tests are just yours.")
+  elseif not core.canLead() and not ns.test.active then status = muted("Only the leader or an assistant can include the group.")
+  elseif ns.test.active and ns.test.group then status = gold("On: ") .. (ns.test.realCount or 0) .. " real players are in this test."
+  else status = "Your group joins the next test you start." end
+  g:add(K.para(status, 12), 1)
+  return addCards({}, testBanner(), c, g)
 end }
 
 -- About
@@ -755,6 +771,8 @@ function win.refresh()
 end
 core.listen("changed", win.refresh)
 core.listen("roll", win.refresh)
+-- a switch or a choice changed: pages that show something about it are built again (after the click)
+ns.kit.onChange = function() C_Timer.After(0, win.refresh) end
 
 -- After a resize: every page is built again at the new width
 function win.relayout()
