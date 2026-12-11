@@ -4,7 +4,7 @@
 ## Author: zednx
 ## Version: 0.1.0
 ## SavedVariables: SpicyLootRollsDB
-## IconTexture: Interface\AddOns\SpicyLootRolls\Media\Chilli
+## IconTexture: Interface\AddOns\SpicyLootRolls\Media\Logo
 ## X-Website: https://github.com/zednx/spicy-loot-rolls
 ## X-License: GPL-2.0
 
