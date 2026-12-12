@@ -353,6 +353,7 @@ rolls.posted = {}
 function rolls.post(text, warning)
   local channel = "RAID"
   if not IsInRaid() then channel = IsInGroup() and "PARTY" or nil end
+  if warning and core.db.profile.raidWarnings == false then warning = nil end
   if warning and IsInRaid() and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then channel = "RAID_WARNING" end
   table.insert(rolls.posted, { channel = channel or "SAY", text = text, warning = warning })
   if #rolls.posted > 6 then table.remove(rolls.posted, 1) end

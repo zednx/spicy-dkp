@@ -8,6 +8,7 @@ notes.list = {
   {
     version = "0.2.1",
     new = {
+      { "Raid warnings", "A switch in the Rolls settings: call the chat rounds in plain raid chat instead." },
       { "Who picked what", "Shows each total with its bonuses, e.g. 81 (+10); hover it to see the bonuses." },
     },
     fixed = {

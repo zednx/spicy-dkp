@@ -22,6 +22,7 @@ local DEFAULTS = {
     -- Disenchant only) and derby (the Murloc Derby for the whole raid)
     mods = { regular = true, badluck = true, tax = false, derby = true, bis = true },
     autoRounds = true, -- players without the addon: the chat rounds run by themselves
+    raidWarnings = true, -- chat round calls as raid warnings (off: plain raid chat)
     assistView = true, -- as an assist, open the results when the leader starts a roll
     rollSeconds = 30,
     roundSeconds = 20,

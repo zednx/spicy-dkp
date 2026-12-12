@@ -832,6 +832,20 @@ step("start and end the raid", function()
   outOfRaid()
 end)
 
+step("the raid warning switch", function()
+  local core = ns.core; local p = core.db.profile
+  inRaid({ { "Bob", "PRIEST", "Player-1-0000000B" } })
+  UnitIsGroupLeader = function() return true end
+  ns.rolls.post("Roll for MS for x", true)
+  assert(ns.rolls.posted[#ns.rolls.posted].channel == "RAID_WARNING", "not a raid warning")
+  p.raidWarnings = false
+  ns.rolls.post("Roll for MS for x", true)
+  assert(ns.rolls.posted[#ns.rolls.posted].channel == "RAID", "still a raid warning with the switch off")
+  p.raidWarnings = true
+  UnitIsGroupLeader = function() return false end
+  outOfRaid()
+end)
+
 if #errors > 0 then
   for _, e in ipairs(errors) do io.write("ERROR ", e, "\n") end
   failed = true
