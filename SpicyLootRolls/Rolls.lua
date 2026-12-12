@@ -148,7 +148,7 @@ end
 
 -- The leader started or ended the raid: say so (and assists start their own list for it)
 core.msg.N = function(sender, f)
-  if ns.test.active or not core.canLead(sender.name) then return end
+  if ns.test.active or not core.canLead(sender) then return end
   if f[3] == "start" then
     if core.canLead() then
       local s = rolls.session()
@@ -201,7 +201,7 @@ end
 -- An item someone else (the leader or an assist) put on the list. Drops seen by both of us have the
 -- same key; for the rest, the same item still on the list counts as the same drop.
 core.msg.I = function(sender, f)
-  if ns.test.active or not core.canLead() or not core.canLead(sender.name) then return end
+  if ns.test.active or not core.canLead() or not core.canLead(sender) then return end
   local key, item, source = core.safeText(f[3], 80), core.safeItemString(f[4]), core.safeText(f[5], 40)
   if not item then return end
   local s = rolls.newSession()
@@ -477,8 +477,8 @@ core.msg.A = function(sender, f)
   local tier = f[4]
   if not (rules.TIER_RANK[tier] or tier == "PASS") then return end
   if tier == "BIS" and r.nobis then tier = "MS" end
-  local m = core.member(sender.name)
-  if not m or (m.guid and m.guid ~= sender.guid) then return end
+  local m = core.senderMember(sender)
+  if not m then return end
   rolls.answer(sender.guid, tier)
 end
 
@@ -517,6 +517,26 @@ function rolls.endRound()
   core.fire("roll")
 end
 
+-- A 100 or a 1 while a roll is open: a sound, a splash and a chat line for everyone with the addon
+-- (each player's chat shows the same /roll, so nothing is sent). Once per player per roll.
+local fanfared = {}
+function rolls.fanfare(who, n)
+  local open = (rolls.current and not rolls.current.closed and rolls.current)
+    or rolls.incoming or (rolls.watching and not rolls.watching.closed and rolls.watching)
+  if not open or not who then return end
+  local key = tostring(open.id) .. ":" .. core.firstName(who)
+  if fanfared[key] then return end
+  fanfared[key] = true
+  core.sound(n == 100 and "hundred" or "one")
+  if core.db.profile.fanfare == false then return end
+  local link = open.info and open.info.link or (open.item and select(2, GetItemInfo(open.item))) or "the item"
+  local line = n == 100 and (who .. " rolled a 100 on " .. link .. "!") or (who .. " rolled a 1 on " .. link .. ". It is what it is.")
+  core.chat(line)
+  if ns.ui and ns.ui.splash then
+    ns.ui.splash(n == 100 and "NAT 100!" or "OOF. A 1.", who .. (n == 100 and " rolled a 100" or " rolled a 1"), n == 100)
+  end
+end
+
 -- Rolls from chat: "Bob rolls 57 (1-100)". Only the first 1-100 roll after the roll opened counts.
 local rollPattern
 function rolls.onSystem(text)
@@ -526,6 +546,7 @@ function rolls.onSystem(text)
   if not who then return end
   n, lo, hi = tonumber(n), tonumber(lo), tonumber(hi)
   who = core.short(who)
+  if lo == 1 and hi == 100 and (n == 100 or n == 1) then rolls.fanfare(who, n) end
   -- our own roll, for our popup
   local inc = rolls.incoming
   if inc and inc.answer and not inc.myRoll and core.firstName(who) == core.firstName(core.myName()) and lo == 1 and hi == 100 then
@@ -706,7 +727,7 @@ function rolls.onOpen(d)
 end
 
 core.msg.O = function(sender, f)
-  if not core.canLead(sender.name) then return end
+  if not core.canLead(sender) then return end
   local id, item, secs = core.safeText(f[3], 10), core.safeItemString(f[4]), core.safeNumber(f[5], 5, 180)
   if not (id and item and secs) then return end
   local flags = tostring(f[6] or "")
@@ -722,7 +743,7 @@ end
 -- A leader's group test starting or stopping: say so, and close its popup when it stops
 rolls.testBy = nil
 core.msg.T = function(sender, f)
-  if not core.canLead(sender.name) then return end
+  if not core.canLead(sender) then return end
   if f[3] == "on" then
     rolls.testBy = sender.name
     local label = core.safeText(f[4], 120)
@@ -790,7 +811,7 @@ end
 
 local derbyRunners = {}
 core.msg.D = function(sender, f)
-  if not core.canLead(sender.name) then return end
+  if not core.canLead(sender) then return end
   local list = {}
   for entry in tostring(f[4] or ""):gmatch("[^,]+") do
     local name, class, total = entry:match("^([^:]+):([%u]*):(%-?%d+)$")
@@ -801,7 +822,7 @@ core.msg.D = function(sender, f)
 end
 
 core.msg.W = function(sender, f)
-  if not core.canLead(sender.name) then return end
+  if not core.canLead(sender) then return end
   local item = core.safeItemString(f[4])
   if not item then return end
   local id = f[3]

@@ -877,12 +877,31 @@ step("a roll in a party (no raid): addon messages, chat rounds and the award", f
   assert(call and #sentChat > c0 and call.channel == "PARTY", "the round call didn't go to party chat: " .. tostring(call and call.channel))
   fire("CHAT_MSG_SYSTEM", "Carl rolls 33 (1-100)")
   assert(r.rolls["Player-1-0000000C"], "Carl's chat roll not counted in a party")
+  -- a 1: the fanfare (once per player per roll)
+  local p0 = #printed
+  fire("CHAT_MSG_SYSTEM", "Carl Family rolls 1 (1-100)")
+  fire("CHAT_MSG_SYSTEM", "Carl rolls 1 (1-100)")
+  local ones = 0
+  for i = p0 + 1, #printed do if tostring(printed[i]):find("rolled a 1") then ones = ones + 1 end end
+  assert(ones == 1, "the fanfare for a 1: " .. ones)
+  assert(ns.ui.splashFrame and ns.ui.splashFrame.__shown ~= false, "no splash")
   rolls.endRound()
   local res = rolls.results()
   assert(res.suggested and res.suggested.name == "Bob", "suggested: " .. tostring(res.suggested and res.suggested.name))
   rolls.award(res.suggested.guid)
   runAll(10)
   assert(sentSince(a0, "^W~") and sentSince(a0, "^W~").channel == "PARTY", "the award didn't go to the party")
+  -- the other side: we're a party member, the leader has a family name ("Lead Family")
+  party = { party1 = { "Lead", "MAGE", "Player-1-000000AA" }, party2 = { "Bob", "PRIEST", "Player-1-0000000B" } }
+  UnitIsGroupLeader = function(u) return u == "party1" end
+  rolls.incoming, rolls.watching = nil, nil
+  core.receive("O~Player-1-0000000B~p1~item:19145~30", "PARTY", "Bob Family") -- not the leader
+  assert(not rolls.incoming, "a party member who isn't the leader started a roll")
+  core.receive("O~Player-1-000000AA~p2~item:19145~30", "PARTY", "Bob Family") -- the leader's GUID, someone else's name
+  assert(not rolls.incoming, "a forged leader GUID was taken")
+  core.receive("O~Player-1-000000AA~p3~item:19145~30", "PARTY", "Lead Family-Realm")
+  assert(rolls.incoming and rolls.incoming.id == "p3", "no popup from a party leader with a family name")
+  rolls.incoming, rolls.watching = nil, nil
   UnitExists, UnitName, UnitClass = oldExists, oldName, oldClass
   outOfRaid()
 end)

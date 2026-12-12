@@ -40,8 +40,8 @@ local PEOPLE = {
 -- What each fake player does in a roll: { tier, roll } (nil: passes or doesn't answer)
 local PLAN = {
   Ashveil = { "BIS", 71 }, Brannoc = { "BIS", 92 }, Nyra = { "BIS", 88 }, Lirael = { "MS", 58 },
-  Kestrin = { "MS", 61 }, Dorn = { "OS", 80 }, Selis = { "OS", 44 }, Mirrin = { "PASS" }, Quell = { "PASS" },
-  Ozzle = { "MS", 39 }, Tamsin = { "MS", 52 }, Juniper = { "MS", 47 }, Torvak = { "PASS" },
+  Kestrin = { "MS", 61 }, Dorn = { "OS", 100 }, Selis = { "OS", 44 }, Mirrin = { "PASS" }, Quell = { "PASS" },
+  Ozzle = { "MS", 1 }, Tamsin = { "MS", 52 }, Juniper = { "MS", 47 }, Torvak = { "PASS" },
 }
 
 local function guidFor(i) return string.format("Player-1-%08X", 0x0F000000 + i) end

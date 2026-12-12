@@ -651,6 +651,7 @@ PAGE[#PAGE + 1] = { id = "look", label = "Look", build = function()
   local flair = K.newCard("Flair")
   flair:add(ptoggle("derby", "Show me the Murloc Derby", "When an item is handed out, the top rollers race as murlocs before the winner is revealed. "
     .. "Just for you: off, you get a chat line instead. (The raid leader can also turn it off for the whole raid.)"), 1)
+  flair:add(ptoggle("fanfare", "Fanfare for 100s and 1s", "When someone rolls a 100 or a 1 while a roll is open: a big splash and a chat line. (The sounds: Sounds page.)"), 1)
   flair:add(K.toggle("Minimap button", "Click: this window. Right-click: your BIS list.",
     function() return not p.minimap.hide end, function(v) p.minimap.hide = not v; ns.ui.updateMinimap() end), 1)
   local preview = K.newCard(nil)

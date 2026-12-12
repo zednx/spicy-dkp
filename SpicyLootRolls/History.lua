@@ -47,7 +47,7 @@ end
 -- Is this sender trusted for history and attendance?
 function h.trusted(sender)
   if core.isOfficer(sender.name) then return true end
-  local m = core.member(sender.name)
+  local m = core.senderMember(sender)
   return m and m.leader or false
 end
 

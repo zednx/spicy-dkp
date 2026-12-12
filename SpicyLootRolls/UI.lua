@@ -831,6 +831,38 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- The minimap button: the chilli. Left-click: the main window. Right-click: your BIS list.
 -- ---------------------------------------------------------------------------------------------
+-- The fanfare splash: big text at the top of the screen for a rolled 100 or 1, fading out
+function ui.splash(title, sub, good)
+  local f = ui.splashFrame
+  if not f then
+    f = CreateFrame("Frame", nil, UIParent)
+    f:SetSize(700, 110)
+    f:SetPoint("TOP", 0, -170)
+    f:SetFrameStrata("HIGH")
+    f:EnableMouse(false)
+    f.title = f:CreateFontString(nil, "OVERLAY")
+    f.title:SetPoint("TOP")
+    f.sub = f:CreateFontString(nil, "OVERLAY")
+    f.sub:SetPoint("TOP", f.title, "BOTTOM", 0, -6)
+    f:SetScript("OnUpdate", function(self, el)
+      self.t = (self.t or 0) + el
+      if self.t > 3.2 then self:Hide() elseif self.t > 2.4 then self:SetAlpha(1 - (self.t - 2.4) / 0.8) end
+    end)
+    ui.splashFrame = f
+  end
+  if not pcall(f.title.SetFont, f.title, core.FONT_HEAD, 52, "OUTLINE") or not f.title:GetFont() then
+    f.title:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 44, "OUTLINE")
+  end
+  T.font(f.sub, 17, "OUTLINE")
+  f.title:SetText(title)
+  if good then f.title:SetTextColor(1, 0.82, 0.2) else f.title:SetTextColor(0.75, 0.75, 0.8) end
+  f.sub:SetText(sub or "")
+  f.sub:SetTextColor(1, 1, 1)
+  f.t = 0
+  f:SetAlpha(1)
+  f:Show()
+end
+
 function ui.updateMinimap()
   local p = core.db.profile.minimap
   local b = ui.minimap

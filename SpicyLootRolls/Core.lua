@@ -14,6 +14,7 @@ core.FONT_HEAD = core.MEDIA .. "Fonts\\Bangers.ttf"
 local DEFAULTS = {
   profile = {
     theme = "classic", -- "classic" (Classic WoW, the default) or "spicy" (Modern)
+    fanfare = true, -- a splash and a chat line when someone rolls a 100 or a 1 (the sounds: Sounds)
     derby = true, -- my own choice: show the Murloc Derby when an item is awarded (else a chat line)
     sound = true,
     sounds = {}, -- moment -> library key (Sounds.lua)
@@ -250,13 +251,29 @@ function core.member(nameOrGUID)
   if count == 1 then return found end
 end
 
+-- The roster entry of a message's sender: by the GUID the message carries, when the sender's name
+-- agrees with it (first names: the sender name can have the family name, "Name Family", where the
+-- roster has "Name"); else by name. nil when the sender isn't in the group.
+function core.senderMember(sender)
+  if type(sender) ~= "table" then return core.member(sender) end
+  local first = core.firstName(sender.name)
+  for _, m in ipairs(core.roster()) do
+    if m.guid and m.guid == sender.guid then
+      return (first and core.firstName(m.name) == first) and m or nil
+    end
+  end
+  local m = core.member(sender.name)
+  if m and m.guid and sender.guid and m.guid ~= sender.guid then return nil end
+  return m
+end
+
 -- May this player start rolls? The raid leader, an assistant, or anyone when solo (to try it out).
 function core.canLead(nameOrMe)
   if ns.test.active then return true end
   if not nameOrMe then
     return not IsInGroup() or UnitIsGroupLeader("player") or (IsInRaid() and UnitIsGroupAssistant("player"))
   end
-  local m = core.member(nameOrMe)
+  local m = core.senderMember(nameOrMe)
   return m and (m.leader or m.assist) or false
 end
 

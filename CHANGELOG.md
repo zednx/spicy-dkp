@@ -2,6 +2,8 @@
 
 ## v0.2.1
 
+- **Fanfare for 100s and 1s:** when someone rolls a 100 or a 1 during a roll, everyone with the addon gets a sound (a fanfare, or a sad trombone), a big splash and a chat line. The splash can be turned off on the Look page; the sounds are on the Sounds page.
+- **Fixed: no popup for other players** when the leader has a family name (in a party or a raid): messages are now checked by the GUID they carry.
 - **Raid warnings switch:** Rolls settings > "Call the rounds as raid warnings". Off, the chat round calls for players without the addon go to plain raid chat. Rolls work in a 5-player party too (calls go to party chat).
 - **Fixed: your own roll was missing** for players with a family name (WoW Forever's roll line says "Name Family rolls 57"), in a real raid and in a test. The same went for raiders without the addon who have one.
 - **Who picked what shows totals:** each roll with its bonuses, e.g. "81 (+10)", so everyone can see it's fair. Hover one to see the bonuses (regular, bad luck, winner tax).

@@ -21,6 +21,8 @@ sounds.LIBRARY = {
   { key = "readycheck", label = "Ready check", kit = "READY_CHECK" },
   { key = "raidwarning", label = "Raid warning", file = 567397 },
   { key = "murloc", label = "Murloc gurgle", path = "Sound\\Creature\\Murloc\\mMurlocAggroOld.ogg" },
+  { key = "fanfare", label = "Fanfare", media = "Fanfare\\fanfare.ogg" }, -- ours: tools/make_fanfare.py
+  { key = "sad", label = "Sad trombone", media = "Fanfare\\sad.ogg" },
 }
 sounds.STINGER_SETS = { { "stars", "Stars" }, { "inferno", "Inferno" }, { "blaster", "Blaster" }, { "synth", "Synth" } }
 for _, set in ipairs(sounds.STINGER_SETS) do
@@ -40,6 +42,8 @@ sounds.MOMENTS = {
   { key = "derby", label = "The Murloc Derby starts", default = "murloc" },
   { key = "award", label = "An item is handed out", default = "toast_legendary" },
   { key = "won", label = "You win an item", default = "toast_azerite" },
+  { key = "hundred", label = "Someone rolls a 100", default = "fanfare" },
+  { key = "one", label = "Someone rolls a 1", default = "sad" },
 }
 
 function sounds.find(key)

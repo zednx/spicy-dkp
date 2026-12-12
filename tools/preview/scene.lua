@@ -169,6 +169,11 @@ function PREVIEW.run(env)
 			for _ = 1, secs * 20 do f.__scripts.OnUpdate(f, 0.05) end
 		end
 		only()
+	elseif kind == "splash" then
+		ns.window.hide()
+		only()
+		if name == "one" then ui.splash("OOF. A 1.", "Ozzle rolled a 1", false)
+		else ui.splash("NAT 100!", "Dorn rolled a 100", true) end
 	else
 		error("unknown screen: " .. tostring(screen))
 	end

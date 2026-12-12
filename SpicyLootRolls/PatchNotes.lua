@@ -8,10 +8,12 @@ notes.list = {
   {
     version = "0.2.1",
     new = {
+      { "Fanfare", "Someone rolls a 100 or a 1? A fanfare (or a sad trombone), a splash and a chat line." },
       { "Raid warnings", "A switch in the Rolls settings: call the chat rounds in plain raid chat instead." },
       { "Who picked what", "Shows each total with its bonuses, e.g. 81 (+10); hover it to see the bonuses." },
     },
     fixed = {
+      { "Popups", "Other players get the roll popup again when the leader has a family name, in a party or a raid." },
       { "Rolls", "Your own roll (and anyone's with a family name) counts again: the roll line has the family name." },
     },
   },
