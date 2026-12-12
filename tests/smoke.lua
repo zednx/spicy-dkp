@@ -715,7 +715,7 @@ step("auto chat rounds, BIS mode off, and the snapshots everyone watches", funct
   runAll(4)
 
   -- BIS mode off: no BIS in the popup, the rounds or the answers
-  core.db.profile.bisMode = false
+  rolls.setMod("bis", false)
   a0 = #sentAddon
   rolls.addItem("item:16853", "added by hand")
   rolls.start(#rolls.session().items)
@@ -733,7 +733,7 @@ step("auto chat rounds, BIS mode off, and the snapshots everyone watches", funct
   ns.ui.open("control")
   rolls.cancel()
   runAll(4)
-  core.db.profile.bisMode = true
+  rolls.setMod("bis", true)
 
   -- a raider (no assist): watches the leader's roll in the simple list
   inRaid({ { "Tester", 0, "WARRIOR", "Player-1-00000001" }, { "Lead", 2, "MAGE", "Player-1-000000AA" },
@@ -783,6 +783,47 @@ step("auto chat rounds, BIS mode off, and the snapshots everyone watches", funct
   assert(#ns.history.entries() == before, "the assist recorded history")
   ns.window.show("loot", true)
   UnitIsGroupAssistant = function() return false end
+  outOfRaid()
+end)
+
+step("start and end the raid", function()
+  local core, rolls = ns.core, ns.rolls
+  inRaid({ { "Tester", 2, "WARRIOR", "Player-1-00000001" }, { "Bob", 0, "PRIEST", "Player-1-0000000B" },
+    { "Carl", 0, "WARRIOR", "Player-1-0000000C" } })
+  local raidsBefore = #rolls.raids()
+  local a0 = #sentAddon
+  ns.window.show("loot", true)
+  rolls.startRaid()
+  local s = rolls.session()
+  assert(s.started and #s.items == 0 and rolls.active(s), "raid not started fresh")
+  assert(#rolls.raids() == raidsBefore + 1, "the last night wasn't kept")
+  assert(s.raiders["Player-1-0000000C"], "the group wasn't noted")
+  assert(sentSince(a0, "^N~Player%-1%-00000001~start") and sentSince(a0, "^V%?~"), "the group wasn't told / checked")
+  core.receive("V!~Player-1-0000000B~0.2.0", "RAID", "Bob")
+  ns.window.show("loot")
+  assert(#rolls.missing() == 1 and rolls.missing()[1].name == "Carl", "missing: " .. #rolls.missing())
+  rolls.startRaid() -- again straight away, with nothing on the list: the same night
+  assert(#rolls.raids() == raidsBefore + 1, "an empty night was kept")
+  rolls.addItem("item:19145", "added by hand")
+  rolls.endRaid()
+  assert(s.ended and not rolls.active(s), "raid not ended")
+  assert(sentSince(a0, "^N~Player%-1%-00000001~end"), "the group wasn't told it ended")
+  ns.window.show("loot")
+  rolls.addItem("item:16853", "dropped")
+  assert(rolls.session() ~= s and #rolls.raids() == raidsBefore + 2, "loot after the end didn't start a new night")
+  -- an assist follows the leader's start and end
+  inRaid({ { "Tester", 0, "WARRIOR", "Player-1-00000001" }, { "Lead", 2, "MAGE", "Player-1-000000AA" } })
+  UnitIsGroupAssistant = function() return true end
+  core.receive("N~Player-1-000000AA~start~Molten Core", "RAID", "Lead")
+  assert(rolls.session().started and #rolls.session().items == 0, "the assist didn't start the night")
+  core.receive("N~Player-1-000000AA~end", "RAID", "Lead")
+  assert(rolls.session().ended, "the assist's night didn't end")
+  core.receive("N~Player-9-0000BEEF~start~x", "RAID", "Stranger")
+  assert(rolls.session().ended, "a stranger started a night")
+  UnitIsGroupAssistant = function() return false end
+  -- a raider: just told
+  local p0 = #printed
+  core.receive("N~Player-1-000000AA~start~Molten Core", "RAID", "Lead")
   outOfRaid()
 end)
 

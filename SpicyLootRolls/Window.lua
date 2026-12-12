@@ -147,6 +147,40 @@ local function itemRow(parent)
   return r
 end
 
+-- The group in columns: class-coloured names, a star for regulars, and (after an addon check) who
+-- has the addon. A card item with fit and refresh.
+local STAR = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:12|t"
+local function rosterGrid()
+  local f = CreateFrame("Frame", nil, UIParent)
+  local cells = {}
+  local item = { frame = f }
+  local function layout(width)
+    local list = core.roster()
+    local checked = rolls.checked ~= nil
+    local cols = math.max(1, math.floor(width / 150))
+    local colW = width / cols
+    for i, m in ipairs(list) do
+      local c = cells[i]
+      if not c then c = text(f, 12); c:SetWordWrap(false); cells[i] = c end
+      local mark = ""
+      if checked and m.guid then
+        mark = rolls.addonUsers[m.guid] and col(" +", C.on) or muted(" (no addon)")
+      end
+      local regular = m.guid and m.guild and h.isRegular(m.guid)
+      c:SetText((regular and (STAR .. " ") or "") .. classed(m.name, m.class) .. mark)
+      c:SetWidth(colW - 8)
+      c:ClearAllPoints()
+      c:SetPoint("TOPLEFT", ((i - 1) % cols) * colW, -math.floor((i - 1) / cols) * 20)
+      c:Show()
+    end
+    for i = #list + 1, #cells do cells[i]:Hide() end
+    return math.max(20, math.ceil(#list / cols) * 20)
+  end
+  item.fit = function(width) item.width = width; return layout(width) end
+  item.refresh = function() if item.width then layout(item.width) end end
+  return item
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- Pages: each builds its cards (K.newCard) when shown. sig(): what the page shows in a word; when
 -- something changes and the word is different, the page is built again (else its rows refresh).
@@ -240,7 +274,8 @@ end }
 -- Tonight's loot
 PAGE[#PAGE + 1] = { id = "loot", label = "Tonight's loot", sig = function()
   local s = rolls.session()
-  local out = { tostring(ns.test.active), tostring(core.canLead()) }
+  local out = { tostring(ns.test.active), tostring(core.canLead()), tostring(rolls.active(s)), tostring(s and s.started),
+    #core.roster(), tostring(rolls.checked), #rolls.missing() }
   for _, it in ipairs(s and s.items or {}) do out[#out + 1] = it.status end
   return table.concat(out, ",")
 end, build = function()
@@ -249,15 +284,51 @@ end, build = function()
   local items = s and s.items or {}
   local leader = core.canLead()
 
-  local night = K.newCard("Tonight's raid")
+  -- the raid: start it, who's in it, end it
+  local raid = K.newCard("Raid")
+  local active = rolls.active(s)
   local zone = (s and s.zone) or (GetRealZoneText and GetRealZoneText()) or ""
   if core.isSecret(zone) then zone = "" end
-  night.note = table.concat({ zone ~= "" and zone or "Tonight", plural(#roster, "in the group", "in the group") }, " · ")
+  raid.note = table.concat({ zone ~= "" and zone or "Tonight", plural(#roster, "in the group", "in the group") }, " · ")
+  if active then
+    local since = s.started or s.start
+    local mins = math.floor((core.now() - (since or core.now())) / 60)
+    local _, n, handed = rolls.raidCounts(s)
+    raid:add(K.para(col("Raid running", C.on) .. muted("  since " .. date("%H:%M", since) .. " (" .. (mins >= 60 and (math.floor(mins / 60) .. " h " .. mins % 60 .. " min") or (mins .. " min"))
+      .. ") · " .. plural(n, "item") .. ", " .. handed .. " handed out" .. (s.started and "" or " · started by itself when loot dropped")), 13), 1)
+  elseif s and s.ended then
+    raid:add(K.para(muted("The raid ended at " .. date("%H:%M", s.ended) .. ". Its loot is below and under Raids.") , 13), 1)
+  else
+    raid:add(K.para("No raid running. Start it when the group is in: tonight's loot list starts fresh, the addon notes who came "
+      .. "(attendance, for the regular bonus) and checks who has the addon.", 13), 1)
+  end
+  raid:add(rosterGrid(), 1)
+  if rolls.checked then
+    local missing = rolls.missing()
+    raid:add(K.para(muted(col("+", C.on) .. " has the addon" .. (#missing > 0 and (" · " .. #missing .. " without it roll in the chat rounds") or " · everyone has it")
+      .. "  ·  " .. STAR .. " regular"), 11), 1)
+  end
+  if leader then
+    if active then
+      raid:add(K.button("Check addons", function() rolls.checkAddons() end), 0.25)
+      raid:add(K.button("Post who's missing", function() rolls.tellMissing() end), 0.3)
+      raid:add(K.gap(1), 0.2)
+      raid:add(K.button("End raid", function() rolls.endRaid() end), 0.25)
+    else
+      raid:add(K.button("Start raid", function() rolls.startRaid() end, "primary"), 0.3)
+    end
+  elseif not active then
+    raid:add(K.para(muted("Waiting for the raid leader to start the raid."), 12), 1)
+  end
+
+  local night = K.newCard("Tonight's rules")
   local mods = (s and s.mods) or core.db.profile.mods
   for _, m in ipairs({ { "regular", "Regular +5", "3 of the last 4 weeks" }, { "badluck", "Bad luck +5", "per earlier lost roll" },
     { "tax", "Winner tax -5", "per item won tonight" } }) do
     night:add(K.toggle(m[2], m[3], function() return mods[m[1]] end, function(v) rolls.setMod(m[1], v) end), 1 / 3)
   end
+  night:add(K.toggle("BIS mode", "off: MS / OS / disenchant", function() return rolls.raidBis(s) end,
+    function(v) rolls.setMod("bis", v) end), 1 / 3)
   night:add(K.toggle("Murloc Derby", "the award race, for everyone", function() return rolls.raidDerby(s) end,
     function(v) rolls.setMod("derby", v) end), 1 / 3)
 
@@ -300,7 +371,7 @@ end, build = function()
       for _, m in ipairs(roster) do if m.guid and h.hasBis(m.guid, info.id) then n = n + 1 end end
       bisCounts[info.id] = n
     end
-    if core.db.profile.bisMode == false then n = 0 end
+    if not rolls.raidBis(s) then n = 0 end
     r.sub:SetText((desc ~= "" and (desc .. " · ") or "") .. (it.source or "") .. (n > 0 and ("  " .. gold("BIS for " .. n)) or ""))
     r.name:SetWidth(width - 220)
     r.sub:SetWidth(width - 220)
@@ -340,7 +411,7 @@ end, build = function()
     list:add(add, 0.74)
     list:add(K.button("Add", add.add, "primary"), 0.26)
   end
-  local cards = addCards({}, testBanner(), night, list)
+  local cards = addCards({}, testBanner(), raid, night, list)
   cards.refreshers = { rowsItem }
   return cards
 end }
@@ -524,11 +595,11 @@ PAGE[#PAGE + 1] = { id = "rolls", label = "Rolls", build = function()
   for _, m in ipairs({ { "regular", "Regular +5", "Came 3 of the last 4 weeks (tracked by the addon)" },
     { "badluck", "Bad luck +5", "For each earlier roll on the same item they lost" },
     { "tax", "Winner tax -5", "For each item they've already won tonight" },
+    { "bis", "BIS mode", "Players can roll BIS, ahead of main spec. Off: just Main spec, Off spec and Disenchant (no BIS button, round or notes)." },
     { "derby", "The Murloc Derby", "The award race for everyone in the raid. Off: everyone gets a chat line instead." } }) do
     bonus:add(K.toggle(m[2], m[3], function() return p.mods[m[1]] end, function(v) p.mods[m[1]] = v end), 1)
   end
   local how = K.newCard("How rolls work")
-  how:add(ptoggle("bisMode", "BIS mode", "Players can roll BIS, ahead of main spec. Off: just Main spec, Off spec and Disenchant (no BIS button, round or notes)."), 1)
   how:add(ptoggle("autoRounds", "Chat rounds run by themselves", "When someone in the raid doesn't have the addon, a roll starts the rounds for them: a raid warning \"Roll for BIS for [item]\", then MS, then OS."), 1)
   how:add(ptoggle("assistView", "As an assist, show me the results", "When the leader starts a roll, open the whole results for you too (who picked what, the bonuses and flags)."), 1)
   local timing = K.newCard("Timers")

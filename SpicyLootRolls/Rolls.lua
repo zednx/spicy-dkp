@@ -14,6 +14,7 @@
 --   S  id, seq, part, parts, silent, round, tie, "name:CLASS:tier:roll:total:reg/bad/tax:codes,..."
 --                           a snapshot of the roll (who picked what), so everyone can watch it
 --   I  key, item, source    an item went on the loot list (to the raid's leader and assists)
+--   N  start|end, zone      the leader started or ended the raid
 -- O's 6th field holds flags: "T" a group test (Test.lua), "N" BIS mode off (MS / OS only). W ends with
 -- an extra "T" field in a group test.
 local _, ns = ...
@@ -70,7 +71,7 @@ end
 -- Tonight's raid: kept for 8 hours after its last loot, so a raid past midnight stays one night
 function rolls.newSession(force)
   local s = rolls.session()
-  if s and not force and core.now() - (s.last or s.start or 0) < 8 * 3600 then return s end
+  if s and not force and rolls.active(s) then return s end
   rolls.archive(s)
   s = {
     date = core.today(), start = core.now(), last = core.now(), items = {}, seen = {},
@@ -87,6 +88,84 @@ function rolls.raidDerby(s)
   local m = s and s.mods
   if m and m.derby ~= nil then return m.derby end
   return core.db.profile.mods.derby ~= false
+end
+
+-- BIS mode this raid? Off: MS / OS / Disenchant only
+function rolls.raidBis(s)
+  s = s or rolls.session()
+  local m = s and s.mods
+  if m and m.bis ~= nil then return m.bis end
+  return core.db.profile.mods.bis ~= false
+end
+
+-- Is tonight's raid running? (Not ended, and loot in the last 8 hours.)
+function rolls.active(s)
+  s = s or rolls.session()
+  return s ~= nil and not s.ended and core.now() - (s.last or s.start or 0) < 8 * 3600
+end
+
+-- Everyone in the group now goes in the raid's record and attendance
+local function noteRaiders(s)
+  local guids = {}
+  s.raiders = s.raiders or {}
+  for _, m in ipairs(core.roster()) do
+    if m.guid then
+      guids[#guids + 1] = m.guid
+      s.raiders[m.guid] = { name = m.name, class = m.class }
+    end
+  end
+  h.markAttendance(guids)
+end
+
+-- Start the raid (the leader or an assist): a fresh loot list, who came, and the addon check
+function rolls.startRaid()
+  if not core.canLead() then core.chat("Only the raid leader or an assistant can start the raid.") return end
+  local s = rolls.session()
+  -- (an empty night that's still open is reused, so pressing it twice doesn't make two)
+  if not (s and rolls.active(s) and #s.items == 0) then s = rolls.newSession(true) end
+  s.started, s.last = core.now(), core.now()
+  local zone = GetRealZoneText and GetRealZoneText()
+  if type(zone) == "string" and not core.isSecret(zone) and zone ~= "" then s.zone = zone end
+  noteRaiders(s)
+  rolls.checkAddons()
+  if not ns.test.active then core.send("GROUP", "N", "start", s.zone or "") end
+  local n = 0
+  for _ in pairs(s.raiders) do n = n + 1 end
+  core.chat("Raid started with " .. n .. (n == 1 and " player" or " players") .. ". Loot that drops goes on tonight's list.")
+  core.fire("changed")
+end
+
+function rolls.endRaid()
+  local s = rolls.session()
+  if not s or s.ended then return end
+  if rolls.current then core.chat("Finish the open roll first.") return end
+  s.ended = core.now()
+  if not ns.test.active then core.send("GROUP", "N", "end") end
+  local _, items, handed = rolls.raidCounts(s)
+  core.chat("Raid ended: " .. handed .. " of " .. items .. " items handed out. It's kept under Raids.")
+  core.fire("changed")
+end
+
+-- The leader started or ended the raid: say so (and assists start their own list for it)
+core.msg.N = function(sender, f)
+  if ns.test.active or not core.canLead(sender.name) then return end
+  if f[3] == "start" then
+    if core.canLead() then
+      local s = rolls.session()
+      if not (s and rolls.active(s) and s.started and core.now() - s.started < 600) then
+        s = rolls.newSession(true)
+        s.started = core.now()
+        noteRaiders(s)
+      end
+    end
+    core.chat(sender.name .. " started the raid with Spicy Loot Rolls: loot rolls pop up for you here. /slr bis for your BIS list.")
+  elseif f[3] == "end" then
+    if core.canLead() then
+      local s = rolls.session()
+      if s and not s.ended then s.ended = core.now(); core.fire("changed") end
+    end
+    core.chat(sender.name .. " ended the raid.")
+  end
 end
 
 function rolls.setMod(key, on)
@@ -254,6 +333,7 @@ end
 
 function rolls.checkAddons()
   rolls.addonUsers = { [core.myGUID() or ""] = core.VERSION }
+  rolls.checked = GetTime()
   core.send("GROUP", "V?")
 end
 
@@ -319,21 +399,12 @@ function rolls.start(index)
   local r = {
     id = tostring(math.random(100000, 999999)), index = index, item = it.item, info = info, slot = rules.slot(info),
     opened = core.now(), ends = GetTime() + secs, secs = secs, answers = {}, rolls = {}, rounds = {},
-    nobis = core.db.profile.bisMode == false,
+    nobis = not rolls.raidBis(s),
   }
   rolls.current = r
   it.status = "rolling"
   s.last = core.now()
-  -- attendance: everyone in the raid when a roll opens
-  local guids = {}
-  s.raiders = s.raiders or {}
-  for _, m in ipairs(core.roster()) do
-    if m.guid then
-      guids[#guids + 1] = m.guid
-      s.raiders[m.guid] = { name = m.name, class = m.class }
-    end
-  end
-  h.markAttendance(guids)
+  noteRaiders(s) -- attendance: everyone in the raid when a roll opens
   rolls.checkAddons()
   local flags = (ns.test.active and "T" or "") .. (r.nobis and "N" or "")
   core.send("GROUP", "O", r.id, it.item, secs, flags ~= "" and flags or nil)

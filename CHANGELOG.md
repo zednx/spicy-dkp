@@ -5,7 +5,8 @@
 - **Assists see what the leader sees:** the leader's loot list (items added, rolling, won, disenchanted) and the whole results of every roll, live: picks, rolls, bonuses, flags and the suggestion. Turn it off under Rolls settings.
 - **Who picked what:** everyone with the addon can open a simple list of each roll's picks and rolls (the "Who picked what" button on the roll popup).
 - **Chat rounds run by themselves:** when someone in the raid has no addon, starting a roll posts a raid warning "Roll for BIS for [item]", then MS, then OS. End a round to go to the next; start one by hand and they stop. A switch in the Rolls settings.
-- **BIS mode:** a switch in the Rolls settings. Off, rolls are just Main spec, Off spec and Disenchant: no BIS button, round or notes.
+- **Start raid:** a Raid card on the loot page lists the group (who has the addon, regulars), and Start raid / End raid make it clear the night is on. Assists follow.
+- **BIS mode:** a switch per raid in Tonight's rules (the default is in the Rolls settings). Off, rolls are just Main spec, Off spec and Disenchant: no BIS button, round or notes.
 - **Murloc Derby switches:** the raid leader can turn it off for the whole raid, and each player for themselves.
 
 ## v0.1.0

@@ -123,8 +123,8 @@ local function setup(scenario, real)
       raiders = raiders(week == 2 and 14 or 20 - week), items = list })
   end
   test.session = {
-    date = core.today(), start = now - 3600, last = now, items = {}, seen = {}, wins = {}, bisWins = {},
-    mods = { regular = true, badluck = true, tax = scenario == "regular", derby = core.db.profile.mods.derby ~= false }, zone = "Molten Core", raiders = raiders(20),
+    date = core.today(), start = now - 3600, started = now - 3600, last = now, items = {}, seen = {}, wins = {}, bisWins = {},
+    mods = { regular = true, badluck = true, tax = scenario == "regular", derby = core.db.profile.mods.derby ~= false, bis = true }, zone = "Molten Core", raiders = raiders(20),
   }
   local s = test.session
   local function item(id, source, status, winner, tier)

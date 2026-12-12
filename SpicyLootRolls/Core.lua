@@ -18,8 +18,9 @@ local DEFAULTS = {
     sound = true,
     sounds = {}, -- moment -> library key (Sounds.lua)
     minimap = { hide = false, angle = 205 },
-    mods = { regular = true, badluck = true, tax = false, derby = true }, -- derby: the leader's, for the raid
-    bisMode = true, -- off: MS / OS / Disenchant only (no BIS button, round or notes)
+    -- a new raid's switches (the leader changes them per raid): the bonuses, bis (BIS mode; off: MS / OS /
+    -- Disenchant only) and derby (the Murloc Derby for the whole raid)
+    mods = { regular = true, badluck = true, tax = false, derby = true, bis = true },
     autoRounds = true, -- players without the addon: the chat rounds run by themselves
     assistView = true, -- as an assist, open the results when the leader starts a roll
     rollSeconds = 30,
