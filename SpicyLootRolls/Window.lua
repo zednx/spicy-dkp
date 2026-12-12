@@ -601,7 +601,7 @@ PAGE[#PAGE + 1] = { id = "rolls", label = "Rolls", build = function()
   end
   local how = K.newCard("How rolls work")
   how:add(ptoggle("autoRounds", "Chat rounds run by themselves", "When someone in the raid doesn't have the addon, a roll starts the rounds for them: a call \"Roll for BIS for [item]\", then MS, then OS."), 1)
-  how:add(ptoggle("raidWarnings", "Call the rounds as raid warnings", "The \"Roll for MS for [item]\" calls for players without the addon go out as raid warnings (big text on screen). Off: plain raid chat."), 1)
+  how:add(ptoggle("raidWarnings", "Call the rounds as raid warnings", "The \"Roll for MS for [item]\" calls for players without the addon go out as raid warnings (big text on screen). Off: plain raid chat. In a party they go to party chat."), 1)
   how:add(ptoggle("assistView", "As an assist, show me the results", "When the leader starts a roll, open the whole results for you too (who picked what, the bonuses and flags)."), 1)
   local timing = K.newCard("Timers")
   timing:add(K.slider("Seconds to answer the popup", 10, 120, 5, function() return p.rollSeconds end, function(v) p.rollSeconds = v end), 0.5)

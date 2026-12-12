@@ -834,7 +834,7 @@ end)
 
 step("the raid warning switch", function()
   local core = ns.core; local p = core.db.profile
-  inRaid({ { "Bob", "PRIEST", "Player-1-0000000B" } })
+  inRaid({ { "Tester", 2, "WARRIOR", "Player-1-00000001" }, { "Bob", 0, "PRIEST", "Player-1-0000000B" } })
   UnitIsGroupLeader = function() return true end
   ns.rolls.post("Roll for MS for x", true)
   assert(ns.rolls.posted[#ns.rolls.posted].channel == "RAID_WARNING", "not a raid warning")
@@ -843,6 +843,47 @@ step("the raid warning switch", function()
   assert(ns.rolls.posted[#ns.rolls.posted].channel == "RAID", "still a raid warning with the switch off")
   p.raidWarnings = true
   UnitIsGroupLeader = function() return false end
+  outOfRaid()
+end)
+
+step("a roll in a party (no raid): addon messages, chat rounds and the award", function()
+  local core, rolls = ns.core, ns.rolls
+  local party = { party1 = { "Bob", "PRIEST", "Player-1-0000000B" }, party2 = { "Carl", "WARRIOR", "Player-1-0000000C" } }
+  local oldExists, oldName, oldClass = UnitExists, UnitName, UnitClass
+  IsInGroup = function() return true end
+  IsInRaid = function() return false end
+  UnitExists = function(u) return party[u] ~= nil or u == "player" end
+  UnitName = function(u) return party[u] and party[u][1] or "Tester" end
+  UnitClass = function(u) local p = party[u]; if p then return p[2], p[2] end return "Warrior", "WARRIOR" end
+  UnitGUID = function(u) return party[u] and party[u][3] or "Player-1-00000001" end
+  UnitIsGroupLeader = function(u) return u == "player" end
+  assert(#core.roster() == 3, "party roster: " .. #core.roster())
+  assert(core.canLead(), "the party leader can't lead")
+  local a0, c0 = #sentAddon, #sentChat
+  rolls.addItem("item:19145::::::::60:::::", "test")
+  local s = rolls.session()
+  rolls.start(#s.items)
+  local r = rolls.current
+  assert(r, "no roll in a party")
+  local o = sentSince(a0, "^O~")
+  assert(o and o.channel == "PARTY", "the roll didn't go to the party: " .. tostring(o and o.channel))
+  core.receive("V!~Player-1-0000000B~0.2.1", "PARTY", "Bob")
+  core.receive("A~Player-1-0000000B~" .. r.id .. "~MS", "PARTY", "Bob")
+  assert(r.answers["Player-1-0000000B"], "Bob's answer not heard in a party")
+  fire("CHAT_MSG_SYSTEM", "Bob Family rolls 64 (1-100)")
+  assert(r.rolls["Player-1-0000000B"], "Bob's roll not counted in a party")
+  rolls.startRound("MS")
+  local call = sentChat[#sentChat]
+  assert(call and #sentChat > c0 and call.channel == "PARTY", "the round call didn't go to party chat: " .. tostring(call and call.channel))
+  fire("CHAT_MSG_SYSTEM", "Carl rolls 33 (1-100)")
+  assert(r.rolls["Player-1-0000000C"], "Carl's chat roll not counted in a party")
+  rolls.endRound()
+  local res = rolls.results()
+  assert(res.suggested and res.suggested.name == "Bob", "suggested: " .. tostring(res.suggested and res.suggested.name))
+  rolls.award(res.suggested.guid)
+  runAll(10)
+  assert(sentSince(a0, "^W~") and sentSince(a0, "^W~").channel == "PARTY", "the award didn't go to the party")
+  UnitExists, UnitName, UnitClass = oldExists, oldName, oldClass
   outOfRaid()
 end)
 
