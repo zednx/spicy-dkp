@@ -480,10 +480,11 @@ step("a real roll, solo: start, answer, chat roll, award", function()
   local before = rolled
   ns.rolls.choose("BIS")
   assert(rolled == before + 1, "RandomRoll not called")
-  fire("CHAT_MSG_SYSTEM", "Tester rolls 77 (1-100)")
+  fire("CHAT_MSG_SYSTEM", "Tester Family rolls 77 (1-100)") -- WoW Forever: the roll line has the family name
   fire("CHAT_MSG_SYSTEM", "Tester rolls 99 (1-100)") -- a second roll doesn't count
   local res = ns.rolls.results()
   assert(res.entries[1] and res.entries[1].roll == 77, "roll not counted once")
+  assert(ns.rolls.incoming and ns.rolls.incoming.myRoll == 77, "our roll not on our popup")
   ns.rolls.award(res.entries[1].guid)
   runAll(10)
   assert(#ns.history.entries() >= 1, "no history")
@@ -562,7 +563,7 @@ step("group test, the leader: the real players get the roll, nothing is saved", 
   assert(ns.rolls.addonUsers["Player-1-0000000B"], "Bob's V! not heard")
   core.receive("A~Player-1-0000000B~" .. r.id .. "~MS", "RAID", "Bob")
   assert(r.answers["Player-1-0000000B"], "Bob's answer not heard")
-  fire("CHAT_MSG_SYSTEM", "Bob rolls 64 (1-100)")
+  fire("CHAT_MSG_SYSTEM", "Bob Family rolls 64 (1-100)")
   assert(r.rolls["Player-1-0000000B"] and r.rolls["Player-1-0000000B"].roll == 64, "Bob's roll not counted")
   -- a stranger's answer and guild history are still ignored in a test
   core.receive("A~Player-9-0000BEEF~" .. r.id .. "~BIS", "RAID", "Stranger")

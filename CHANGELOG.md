@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.1
+
+- **Fixed: your own roll was missing** for players with a family name (WoW Forever's roll line says "Name Family rolls 57"), in a real raid and in a test. The same went for raiders without the addon who have one.
+- **Who picked what shows totals:** each roll with its bonuses, e.g. "81 (+10)", so everyone can see it's fair.
+
 ## v0.2.0
 
 - **Assists see what the leader sees:** the leader's loot list (items added, rolling, won, disenchanted) and the whole results of every roll, live: picks, rolls, bonuses, flags and the suggestion. Turn it off under Rolls settings.

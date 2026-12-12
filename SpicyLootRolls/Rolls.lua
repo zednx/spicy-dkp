@@ -527,7 +527,7 @@ function rolls.onSystem(text)
   who = core.short(who)
   -- our own roll, for our popup
   local inc = rolls.incoming
-  if inc and inc.answer and not inc.myRoll and who == core.myName() and lo == 1 and hi == 100 then
+  if inc and inc.answer and not inc.myRoll and core.firstName(who) == core.firstName(core.myName()) and lo == 1 and hi == 100 then
     inc.myRoll = n
     core.sound("counted")
     core.fire("popup")
@@ -842,7 +842,7 @@ function rolls.onAward(d)
   local tag = d.test and " |cff888888(test)|r" or ""
   if d.de then core.chat((d.info and d.info.link or "The item") .. " will be disenchanted." .. tag) return end
   if not d.winner then return end
-  if d.winner == core.myName() then core.sound("won") end
+  if d.winner and core.firstName(d.winner) == core.firstName(core.myName()) then core.sound("won") end
   if core.db.profile.derby and ns.derby and #(d.runners or {}) > 0 then
     ns.derby.play(d)
   else

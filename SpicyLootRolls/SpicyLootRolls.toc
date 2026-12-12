@@ -2,7 +2,7 @@
 ## Title: Spicy Loot Rolls
 ## Notes: Fair, friendly raid loot: BIS / MS / OS rolls, BIS lists, roll modifiers and the Murloc Derby.
 ## Author: zednx
-## Version: 0.2.0
+## Version: 0.2.1
 ## SavedVariables: SpicyLootRollsDB
 ## IconTexture: Interface\AddOns\SpicyLootRolls\Media\Logo
 ## X-Website: https://github.com/zednx/spicy-loot-rolls

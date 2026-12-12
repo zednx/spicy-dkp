@@ -5,7 +5,7 @@ local core = {}
 ns.core = core
 ns.test = ns.test or { active = false }
 
-core.VERSION = "0.2.0"
+core.VERSION = "0.2.1"
 core.PREFIX = "SLR"
 core.SEP = "~"
 core.MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
@@ -229,12 +229,24 @@ function core.roster()
   return list
 end
 
+-- The first name: WoW Forever characters have a family name, which UnitName leaves out ("Name")
+-- but roll messages and some others include ("Name Family").
+function core.firstName(name)
+  name = core.short(name)
+  return name and (name:match("^([^%s]+)") or name)
+end
+
+-- By GUID or name; a name with a family name ("Name Family") matches the roster's "Name"
+-- when only one player has that first name.
 function core.member(nameOrGUID)
   if not nameOrGUID then return nil end
   local short = core.short(nameOrGUID)
+  local first, found, count = core.firstName(nameOrGUID), nil, 0
   for _, m in ipairs(core.roster()) do
     if m.guid == nameOrGUID or m.name == short then return m end
+    if first and core.firstName(m.name) == first then found, count = m, count + 1 end
   end
+  if count == 1 then return found end
 end
 
 -- May this player start rolls? The raid leader, an assistant, or anyone when solo (to try it out).

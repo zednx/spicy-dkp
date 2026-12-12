@@ -66,7 +66,7 @@ Raids are kept in `db.global.raids` (newest first, up to 100): when a new night 
 - `COMBAT_LOG_EVENT_UNFILTERED` is **blocked** for addons.
 - Some values are **secret** in combat or in some content: check `issecretvalue` before comparing them or doing arithmetic on them.
 - Addon messages: party, guild and whisper work outside instances; battlegrounds and arenas lock them all (result 11). **Raid instances: not verified** (the probe tests it).
-- Characters have a family name: `UnitName("player")` can differ from the addon-message sender. Messages carry the sender's GUID.
+- Characters have a family name: `UnitName("player")` can differ from the addon-message sender. Messages carry the sender's GUID. Roll lines (CHAT_MSG_SYSTEM) say "Name Family rolls 57" where UnitName and the roster give "Name": match names with `core.member` / `core.firstName`, never `==`.
 - Loot rules and loot APIs (`GetLootInfo`, `LOOT_OPENED`, master loot, `START_LOOT_ROLL`, `ENCOUNTER_LOOT_RECEIVED`, `C_LootHistory`, trade events): **not verified** (the probe tests them).
 - `.toc` files must be UTF-8 **without a BOM**.
 

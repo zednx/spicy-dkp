@@ -6,6 +6,15 @@ ns.patchNotes = notes
 
 notes.list = {
   {
+    version = "0.2.1",
+    new = {
+      { "Who picked what", "Shows each total with its bonuses, e.g. 81 (+10), so everyone can see it's fair." },
+    },
+    fixed = {
+      { "Rolls", "Your own roll (and anyone's with a family name) counts again: the roll line has the family name." },
+    },
+  },
+  {
     version = "0.2.0",
     new = {
       { "Assists", "Raid assists see the leader's loot list and the whole results of every roll as it happens." },

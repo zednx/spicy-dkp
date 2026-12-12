@@ -589,10 +589,11 @@ function build.picks()
     local state = left > 0 and ("closes in " .. clock(left)) or "time's up"
     if r.closed then state = r.de and "disenchanted" or ("won by " .. tostring(r.winner)) end
     f.sub:SetText(itemName(r.info) .. colored(" · " .. state, "muted"))
-    -- each pick: name and roll, best roll first
+    -- each pick: name and total with the bonuses in brackets ("94 (+5)"), best total first
     local by = { BIS = {}, MS = {}, OS = {}, PASS = {} }
     for _, e in ipairs(res.entries) do
-      if by[e.tier] then table.insert(by[e.tier], { e.name, e.class, e.roll }) end
+      local total = e.roll and (e.total or e.roll)
+      if by[e.tier] then table.insert(by[e.tier], { e.name, e.class, total, total and e.roll and total - e.roll or 0 }) end
     end
     local waitingTiers = res.waitingTiers or {}
     for _, name in ipairs(res.waiting) do
@@ -608,7 +609,15 @@ function build.picks()
         table.sort(list, function(a, b) return (a[3] or -1) > (b[3] or -1) end)
         local names = {}
         for _, x in ipairs(list) do
-          names[#names + 1] = classed(x[1], x[2]) .. (tier ~= "PASS" and colored(" " .. (x[3] and tostring(x[3]) or "rolling..."), "muted") or "")
+          local score = ""
+          if tier ~= "PASS" then
+            if not x[3] then score = colored(" rolling...", "muted")
+            else
+              score = " " .. tostring(x[3])
+              if x[4] and x[4] ~= 0 then score = score .. colored(string.format(" (%+d)", x[4]), x[4] > 0 and "on" or "warn") end
+            end
+          end
+          names[#names + 1] = classed(x[1], x[2]) .. score
         end
         local head = colored(rules.TIER_LABEL[tier] .. " (" .. #list .. ")", tier == "BIS" and "gold" or "text")
         lines[#lines + 1] = head .. "\n" .. (#names > 0 and table.concat(names, tier == "PASS" and ", " or "\n") or colored("nobody", "muted"))
@@ -618,7 +627,7 @@ function build.picks()
     f.body:SetText(table.concat(lines, "\n\n") .. (silent > 0 and ("\n\n" .. colored(silent .. " haven't picked yet", "muted")) or ""))
     f.foot:ClearAllPoints()
     f.foot:SetPoint("TOPLEFT", f.body, "BOTTOMLEFT", 0, -12)
-    f.foot:SetText("The rolls as picked, before bonuses. The raid leader's addon works out the result.")
+    f.foot:SetText("Totals, with the bonuses in brackets (regular, bad luck, winner tax). The raid leader hands it out.")
     local text = f.body:GetText() or ""
     local _, breaks = text:gsub("\n", "")
     local bodyH = math.max(f.body:GetStringHeight() or 0, (breaks + 1) * 15)
