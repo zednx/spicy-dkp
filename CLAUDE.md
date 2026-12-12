@@ -2,6 +2,8 @@
 
 A WoW Forever addon (interface 16001) for running guild raid loot. The third "Spicy" addon by **zednx**, after Spicy Kill Streaks (`zednx/spicy-kill-streaks`, SKS) and Spicy Side Quests (`zednx/spicy-side-quests`, SSQ). It should look and feel like them; copy code from them (attach both read-only).
 
+**Read `docs/wowf-notes.md` first** when working on the addon: everything learned about WoW Forever (blocked APIs, secret values, addon-message limits, family names, protected actions, UI quirks) and the Spicy suite's conventions. The same file is in SKS and SSQ; add to it when something new is verified in game.
+
 ## Status
 
 v0.1.0, first test build. The probe (`probe/SpicyLootRollsProbe/`, see `probe/README.md`) still has to confirm in a real raid: addon messages, master-loot APIs, roll text, the murloc sound path.
