@@ -754,6 +754,10 @@ step("auto chat rounds, BIS mode off, and the snapshots everyone watches", funct
   assert(rolls.watching.res.entries[1].name == "Bob", "a stranger's snapshot was taken")
   ns.ui.open("picks")
   assert(shown("picks"), "picks window not shown")
+  local tipRow
+  for _, b in ipairs(ns.ui.windows.picks.rows) do if b.mods and #b.mods > 0 then tipRow = b end end
+  assert(tipRow and tipRow.who == "Bob" and tipRow.total == 93, "no bonus tooltip on Bob's row")
+  tipRow:GetScript("OnEnter")(tipRow)
   ns.ui.setTheme("spicy"); ns.ui.open("picks"); ns.ui.setTheme("classic")
   core.receive("W~Player-1-000000AA~777001~item:19145~Bob~PRIEST~BIS~88~93~0~+5 regular", "RAID", "Lead")
   runAll(3)

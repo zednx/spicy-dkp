@@ -8,7 +8,7 @@ notes.list = {
   {
     version = "0.2.1",
     new = {
-      { "Who picked what", "Shows each total with its bonuses, e.g. 81 (+10), so everyone can see it's fair." },
+      { "Who picked what", "Shows each total with its bonuses, e.g. 81 (+10); hover it to see the bonuses." },
     },
     fixed = {
       { "Rolls", "Your own roll (and anyone's with a family name) counts again: the roll line has the family name." },

@@ -573,65 +573,117 @@ function build.picks()
   local f = T.window("picks", W, 420, "WHO PICKED WHAT", " ")
   local pad = f.pad
   local inner = W - pad * 2
-  f.body = T.text(f, 12, "text")
-  f.body:SetPoint("TOPLEFT", pad, f.top)
-  f.body:SetWidth(inner)
-  f.body:SetWordWrap(true)
-  f.body:SetJustifyH("LEFT")
-  f.body:SetSpacing(4)
   f.foot = T.text(f, 11, "muted")
   f.foot:SetWidth(inner)
   f.foot:SetWordWrap(true)
+  -- one row per line; a row with bonuses shows them in a tooltip on hover
+  local rows = {}
+  f.rows = rows
+  local BONUS_NAME = { regular = "Regular", ["bad luck"] = "Bad luck", tax = "Winner tax" }
+  local function bonusTip(self)
+    if not self.mods or #self.mods == 0 then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(self.who or "Bonuses")
+    GameTooltip:AddDoubleLine("Roll", tostring(self.roll or "?"), 0.8, 0.8, 0.8, 1, 1, 1)
+    for _, x in ipairs(self.mods) do
+      local good = (x.value or 0) > 0
+      GameTooltip:AddDoubleLine(BONUS_NAME[x.label] or x.label or "Bonus", string.format("%+d", x.value or 0), 0.8, 0.8, 0.8,
+        good and 0.35 or 1, good and 1 or 0.6, good and 0.48 or 0.24)
+    end
+    GameTooltip:AddDoubleLine("Total", tostring(self.total or "?"), 1, 0.82, 0, 1, 0.82, 0)
+    GameTooltip:Show()
+  end
+  local function row(i)
+    local b = rows[i]
+    if not b then
+      b = CreateFrame("Frame", nil, f)
+      b.text = T.text(b, 12, "text")
+      b.text:SetPoint("TOPLEFT")
+      b.text:SetWidth(inner)
+      b.text:SetWordWrap(true)
+      b.text:SetJustifyH("LEFT")
+      b:SetScript("OnEnter", bonusTip)
+      b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+      rows[i] = b
+    end
+    return b
+  end
   function f:refresh()
+    local used, y = 0, f.top
+    local function line(text, gap, data)
+      used = used + 1
+      local b = row(used)
+      y = y - (gap or 0)
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", pad, y)
+      b.text:SetText(text)
+      local h = math.max(15, b.text:GetStringHeight() or 0)
+      local w = math.min(inner, (b.text:GetStringWidth() or inner) + 4)
+      b:SetSize(w > 4 and w or inner, h)
+      b.mods, b.who, b.roll, b.total = data and data.mods, data and data.name, data and data.roll, data and data.total
+      b:EnableMouse(data ~= nil)
+      b:Show()
+      y = y - h - 2
+    end
     local r, res = rolls.view()
-    if not r then f.sub:SetText(" "); f.body:SetText(colored("No roll open.", "muted")); f.foot:SetText("") return end
-    local left = r.ends - GetTime()
-    local state = left > 0 and ("closes in " .. clock(left)) or "time's up"
-    if r.closed then state = r.de and "disenchanted" or ("won by " .. tostring(r.winner)) end
-    f.sub:SetText(itemName(r.info) .. colored(" · " .. state, "muted"))
-    -- each pick: name and total with the bonuses in brackets ("94 (+5)"), best total first
-    local by = { BIS = {}, MS = {}, OS = {}, PASS = {} }
-    for _, e in ipairs(res.entries) do
-      local total = e.roll and (e.total or e.roll)
-      if by[e.tier] then table.insert(by[e.tier], { e.name, e.class, total, total and e.roll and total - e.roll or 0 }) end
-    end
-    local waitingTiers = res.waitingTiers or {}
-    for _, name in ipairs(res.waiting) do
-      local m = core.member(name)
-      local tier = waitingTiers[name] or (r.answers and m and r.answers[m.guid] and r.answers[m.guid].tier)
-      if by[tier] then table.insert(by[tier], { name, m and m.class, nil }) end
-    end
-    for _, name in ipairs(res.passed) do local m = core.member(name); table.insert(by.PASS, { name, m and m.class }) end
-    local lines = {}
-    for _, tier in ipairs(PICK_ORDER) do
-      local list = by[tier]
-      if not (tier == "BIS" and r.nobis) then
-        table.sort(list, function(a, b) return (a[3] or -1) > (b[3] or -1) end)
-        local names = {}
-        for _, x in ipairs(list) do
-          local score = ""
-          if tier ~= "PASS" then
-            if not x[3] then score = colored(" rolling...", "muted")
-            else
-              score = " " .. tostring(x[3])
-              if x[4] and x[4] ~= 0 then score = score .. colored(string.format(" (%+d)", x[4]), x[4] > 0 and "on" or "warn") end
+    if not r then
+      f.sub:SetText(" ")
+      line(colored("No roll open.", "muted"))
+    else
+      local left = r.ends - GetTime()
+      local state = left > 0 and ("closes in " .. clock(left)) or "time's up"
+      if r.closed then state = r.de and "disenchanted" or ("won by " .. tostring(r.winner)) end
+      f.sub:SetText(itemName(r.info) .. colored(" · " .. state, "muted"))
+      -- each pick: name and total with the bonuses in brackets ("94 (+5)"), best total first
+      local by = { BIS = {}, MS = {}, OS = {}, PASS = {} }
+      for _, e in ipairs(res.entries) do
+        local total = e.roll and (e.total or e.roll)
+        if by[e.tier] then
+          table.insert(by[e.tier], { e.name, e.class, total, total and e.roll and total - e.roll or 0,
+            data = { name = e.name, roll = e.roll, total = total, mods = e.mods } })
+        end
+      end
+      local waitingTiers = res.waitingTiers or {}
+      for _, name in ipairs(res.waiting) do
+        local m = core.member(name)
+        local tier = waitingTiers[name] or (r.answers and m and r.answers[m.guid] and r.answers[m.guid].tier)
+        if by[tier] then table.insert(by[tier], { name, m and m.class, nil }) end
+      end
+      for _, name in ipairs(res.passed) do local m = core.member(name); table.insert(by.PASS, { name, m and m.class }) end
+      local first = true
+      for _, tier in ipairs(PICK_ORDER) do
+        local list = by[tier]
+        if not (tier == "BIS" and r.nobis) then
+          table.sort(list, function(a, b) return (a[3] or -1) > (b[3] or -1) end)
+          line(colored(rules.TIER_LABEL[tier] .. " (" .. #list .. ")", tier == "BIS" and "gold" or "text"), first and 0 or 10)
+          first = false
+          if #list == 0 then line(colored("nobody", "muted"))
+          elseif tier == "PASS" then
+            local names = {}
+            for _, x in ipairs(list) do names[#names + 1] = classed(x[1], x[2]) end
+            line(table.concat(names, ", "))
+          else
+            for _, x in ipairs(list) do
+              local score
+              if not x[3] then score = colored(" rolling...", "muted")
+              else
+                score = " " .. tostring(x[3])
+                if x[4] and x[4] ~= 0 then score = score .. colored(string.format(" (%+d)", x[4]), x[4] > 0 and "on" or "warn") end
+              end
+              local hasMods = x.data and x.data.mods and #x.data.mods > 0
+              line(classed(x[1], x[2]) .. score, 0, hasMods and x.data or nil)
             end
           end
-          names[#names + 1] = classed(x[1], x[2]) .. score
         end
-        local head = colored(rules.TIER_LABEL[tier] .. " (" .. #list .. ")", tier == "BIS" and "gold" or "text")
-        lines[#lines + 1] = head .. "\n" .. (#names > 0 and table.concat(names, tier == "PASS" and ", " or "\n") or colored("nobody", "muted"))
       end
+      local silent = res.silentCount or #res.silent
+      if silent > 0 then line(colored(silent .. " haven't picked yet", "muted"), 10) end
     end
-    local silent = res.silentCount or #res.silent
-    f.body:SetText(table.concat(lines, "\n\n") .. (silent > 0 and ("\n\n" .. colored(silent .. " haven't picked yet", "muted")) or ""))
+    for i = used + 1, #rows do rows[i]:Hide() end
     f.foot:ClearAllPoints()
-    f.foot:SetPoint("TOPLEFT", f.body, "BOTTOMLEFT", 0, -12)
-    f.foot:SetText("Totals, with the bonuses in brackets (regular, bad luck, winner tax). The raid leader hands it out.")
-    local text = f.body:GetText() or ""
-    local _, breaks = text:gsub("\n", "")
-    local bodyH = math.max(f.body:GetStringHeight() or 0, (breaks + 1) * 15)
-    f:SetHeight(math.max(200, -f.top + bodyH + 70 + f.inset))
+    f.foot:SetPoint("TOPLEFT", pad, y - 10)
+    f.foot:SetText(r and "Totals, with the bonuses in brackets: hover one to see them. The raid leader hands it out." or "")
+    f:SetHeight(math.max(200, -y + 10 + 40 + f.inset))
   end
   local acc = 0
   f:SetScript("OnUpdate", function(self, el)

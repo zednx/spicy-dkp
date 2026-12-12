@@ -3,7 +3,7 @@
 ## v0.2.1
 
 - **Fixed: your own roll was missing** for players with a family name (WoW Forever's roll line says "Name Family rolls 57"), in a real raid and in a test. The same went for raiders without the addon who have one.
-- **Who picked what shows totals:** each roll with its bonuses, e.g. "81 (+10)", so everyone can see it's fair.
+- **Who picked what shows totals:** each roll with its bonuses, e.g. "81 (+10)", so everyone can see it's fair. Hover one to see the bonuses (regular, bad luck, winner tax).
 
 ## v0.2.0
 
