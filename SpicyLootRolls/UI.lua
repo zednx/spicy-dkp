@@ -214,12 +214,15 @@ function build.control()
   f.recheck:SetPoint("LEFT", f.tell, "RIGHT", 6, 0)
   f.tellHint = T.text(f.addon, 11, "muted")
   f.tellHint:SetPoint("LEFT", f.recheck, "RIGHT", 8, 0)
-  f.tellHint:SetText("They /roll in the chat rounds below.")
+  f.tellHint:SetText("They /roll in the rounds.")
   y = y - 132
 
   f.roundLabel = T.label(f, "Chat rounds (only for players without the addon)")
   f.roundLabel:SetPoint("TOPLEFT", pad, y)
+  f.stopAuto = T.button(f, "Stop auto rounds", "secondary", function() rolls.stopAuto() end, 130, 18)
+  f.stopAuto:SetPoint("TOPRIGHT", -pad, y + 4)
   y = y - 16
+  f.stepsTop = y
   f.steps = {}
   local steps = { { "BIS" }, { "MS" }, { "OS" }, { "DE" } }
   for i, st in ipairs(steps) do
@@ -249,7 +252,8 @@ function build.control()
   f.note:SetPoint("TOPLEFT", pad, y)
   f.note:SetWidth(inner)
   f.note:SetWordWrap(true)
-  f.note:SetText("Popup answers and chat rolls end up in one result; the highest tier with any roll decides. With everyone on the addon, no rounds are needed.")
+  f.noteText = "Popup answers and chat rolls end up in one result; the highest tier with any roll decides. With everyone on the addon, no rounds are needed."
+  f.note:SetText(f.noteText)
   y = y - 40
 
   f.postLabel = T.label(f, "Posted in raid chat")
@@ -274,7 +278,17 @@ function build.control()
   function f:refresh()
     local r = rolls.current
     for _, p in ipairs(parts) do p:SetShown(r ~= nil) end
-    for _, c in ipairs(f.steps) do c:SetShown(r ~= nil) end
+    local row = 0
+    for _, c in ipairs(f.steps) do
+      local show = r ~= nil and not (c.tier == "BIS" and r.nobis)
+      c:SetShown(show)
+      if show then
+        c:ClearAllPoints()
+        c:SetPoint("TOPLEFT", pad, f.stepsTop - row * 40)
+        row = row + 1
+      end
+    end
+    f.stopAuto:SetShown(r ~= nil and r.auto == true)
     f.none:SetShown(r == nil)
     if not r then f.sub:SetText(" ") return end
     f.sub:SetText(itemName(r.info) .. colored(" · " .. rules.describe(r.info), "muted"))
@@ -320,6 +334,14 @@ function build.control()
         c.state:SetText("Not started")
         c.btn:SetText("Start")
       end
+    end
+    if r.auto then
+      f.note:SetText(colored("Rounds run by themselves: ", "on") .. table.concat(rolls.roundOrder(r), ", then ")
+        .. ". End a round to go to the next one; start one yourself and they stop.")
+    elseif core.db.profile.autoRounds ~= false and #missing > 0 and next(r.rounds) == nil then
+      f.note:SetText("The rounds start by themselves in a moment, once the addon check is in.")
+    else
+      f.note:SetText(f.noteText)
     end
     -- posted lines
     local lines = {}
@@ -416,11 +438,11 @@ function build.results()
   f.foot:SetText("Officers can overrule the result; the history notes who did it.")
 
   function f:refresh()
-    local r = rolls.current
-    local res = r and rolls.results(r)
+    local r, res, mode = rolls.view()
+    local watch = mode == "watch"
     f.res = res
     local buttons = { f.award, f.other, f.reroll, f.de }
-    for _, b in ipairs(buttons) do b:SetShown(r ~= nil) end
+    for _, b in ipairs(buttons) do b:SetShown(r ~= nil and not watch) end
     f.suggest:SetShown(res ~= nil)
     if not r then
       f.sub:SetText(" ")
@@ -428,13 +450,22 @@ function build.results()
       f.none:SetText("No roll open.")
       f.none:Show()
       f.lines:SetText("")
+      f.foot:SetText("")
       return
     end
-    local answered = 0
-    for _ in pairs(r.answers) do answered = answered + 1 end
+    local answered = #res.entries + #res.passed + #res.waiting
     local left = r.ends - GetTime()
-    f.sub:SetText(itemName(r.info) .. colored(" · " .. rules.describe(r.info) .. " · " .. (left > 0 and ("closes in " .. clock(left)) or "time's up")
-      .. " · " .. answered .. " of " .. #core.roster() .. " answered", "muted"))
+    local state = left > 0 and ("closes in " .. clock(left)) or "time's up"
+    if watch and r.closed then state = r.de and "disenchanted" or ("won by " .. tostring(r.winner)) end
+    if r.round then state = state .. " · " .. r.round .. " round open" end
+    local total = watch and (answered + (res.silentCount or 0)) or #core.roster()
+    f.sub:SetText(itemName(r.info) .. colored(" · " .. rules.describe(r.info) .. " · " .. state
+      .. " · " .. answered .. " of " .. total .. " answered", "muted"))
+    if watch then
+      f.foot:SetText((r.test and colored("TEST  ", "warn") or "") .. r.leader .. " runs this roll and hands it out; you're watching. Updates every few seconds.")
+    else
+      f.foot:SetText("Officers can overrule the result; the history notes who did it.")
+    end
     local list = res.entries
     for i, e in ipairs(list) do
       local row = f.row(i)
@@ -485,7 +516,8 @@ function build.results()
     local bits = {}
     if #res.passed > 0 then bits[#bits + 1] = "Passed: " .. table.concat(res.passed, ", ") end
     if #res.waiting > 0 then bits[#bits + 1] = "Rolling: " .. table.concat(res.waiting, ", ") end
-    if #res.silent > 0 then bits[#bits + 1] = "No answer: " .. #res.silent end
+    local silent = res.silentCount or #res.silent
+    if silent > 0 then bits[#bits + 1] = "No answer: " .. silent end
     bits[#bits + 1] = "Order: tier, then players with nothing flagged, then total."
     f.lines:SetText(table.concat(bits, " · "))
     f.lines:ClearAllPoints()
@@ -511,7 +543,7 @@ function build.results()
         end
       end
       if #higher > 0 then text = text .. " Scored higher but flagged: " .. table.concat(higher, ", ") .. "." end
-      text = text .. " Your call."
+      text = text .. (watch and (" " .. r.leader .. "'s call.") or " Your call.")
     end
     f.suggestText:SetText(text)
     -- buttons
@@ -527,7 +559,75 @@ function build.results()
   local acc = 0
   f:SetScript("OnUpdate", function(self, el)
     acc = acc + el
-    if acc > 1 and rolls.current then acc = 0; self:refresh() end
+    if acc > 1 and rolls.view() then acc = 0; self:refresh() end
+  end)
+  return f
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Who picked what: the simple view of a roll for every raider (from the leader's snapshots)
+-- ---------------------------------------------------------------------------------------------
+local PICK_ORDER = { "BIS", "MS", "OS", "PASS" }
+function build.picks()
+  local W = 360
+  local f = T.window("picks", W, 420, "WHO PICKED WHAT", " ")
+  local pad = f.pad
+  local inner = W - pad * 2
+  f.body = T.text(f, 12, "text")
+  f.body:SetPoint("TOPLEFT", pad, f.top)
+  f.body:SetWidth(inner)
+  f.body:SetWordWrap(true)
+  f.body:SetJustifyH("LEFT")
+  f.body:SetSpacing(4)
+  f.foot = T.text(f, 11, "muted")
+  f.foot:SetWidth(inner)
+  f.foot:SetWordWrap(true)
+  function f:refresh()
+    local r, res = rolls.view()
+    if not r then f.sub:SetText(" "); f.body:SetText(colored("No roll open.", "muted")); f.foot:SetText("") return end
+    local left = r.ends - GetTime()
+    local state = left > 0 and ("closes in " .. clock(left)) or "time's up"
+    if r.closed then state = r.de and "disenchanted" or ("won by " .. tostring(r.winner)) end
+    f.sub:SetText(itemName(r.info) .. colored(" · " .. state, "muted"))
+    -- each pick: name and roll, best roll first
+    local by = { BIS = {}, MS = {}, OS = {}, PASS = {} }
+    for _, e in ipairs(res.entries) do
+      if by[e.tier] then table.insert(by[e.tier], { e.name, e.class, e.roll }) end
+    end
+    local waitingTiers = res.waitingTiers or {}
+    for _, name in ipairs(res.waiting) do
+      local m = core.member(name)
+      local tier = waitingTiers[name] or (r.answers and m and r.answers[m.guid] and r.answers[m.guid].tier)
+      if by[tier] then table.insert(by[tier], { name, m and m.class, nil }) end
+    end
+    for _, name in ipairs(res.passed) do local m = core.member(name); table.insert(by.PASS, { name, m and m.class }) end
+    local lines = {}
+    for _, tier in ipairs(PICK_ORDER) do
+      local list = by[tier]
+      if not (tier == "BIS" and r.nobis) then
+        table.sort(list, function(a, b) return (a[3] or -1) > (b[3] or -1) end)
+        local names = {}
+        for _, x in ipairs(list) do
+          names[#names + 1] = classed(x[1], x[2]) .. (tier ~= "PASS" and colored(" " .. (x[3] and tostring(x[3]) or "rolling..."), "muted") or "")
+        end
+        local head = colored(rules.TIER_LABEL[tier] .. " (" .. #list .. ")", tier == "BIS" and "gold" or "text")
+        lines[#lines + 1] = head .. "\n" .. (#names > 0 and table.concat(names, tier == "PASS" and ", " or "\n") or colored("nobody", "muted"))
+      end
+    end
+    local silent = res.silentCount or #res.silent
+    f.body:SetText(table.concat(lines, "\n\n") .. (silent > 0 and ("\n\n" .. colored(silent .. " haven't picked yet", "muted")) or ""))
+    f.foot:ClearAllPoints()
+    f.foot:SetPoint("TOPLEFT", f.body, "BOTTOMLEFT", 0, -12)
+    f.foot:SetText("The rolls as picked, before bonuses. The raid leader's addon works out the result.")
+    local text = f.body:GetText() or ""
+    local _, breaks = text:gsub("\n", "")
+    local bodyH = math.max(f.body:GetStringHeight() or 0, (breaks + 1) * 15)
+    f:SetHeight(math.max(200, -f.top + bodyH + 70 + f.inset))
+  end
+  local acc = 0
+  f:SetScript("OnUpdate", function(self, el)
+    acc = acc + el
+    if acc > 1 then acc = 0; self:refresh() end
   end)
   return f
 end
@@ -584,6 +684,9 @@ function build.popup()
   f.foot:SetWidth(inner)
   f.foot:SetWordWrap(true)
   f.foot:SetText("Answer any time while the roll is open. Your button does a real /roll, so the result shows in chat. Your bonus is worked out by the raid leader's addon.")
+  f.picksBtn = T.button(f, "Who picked what", "secondary", function()
+    if core.canLead() and not rolls.current then ui.open("results") else ui.open("picks") end
+  end, 140, 22)
 
   function f:refresh()
     local d = rolls.incoming
@@ -602,7 +705,7 @@ function build.popup()
     f.testLine.fs:SetText(colored("TEST", "warn") .. "  " .. (d.mine and "Your own test roll." or ((d.leader or "The leader") .. " is testing Spicy Loot Rolls.")) .. " Nothing is saved.")
     place(f.testLine, (d.test and not ns.test.quiet) or false)
     f.bisLine.fs:SetText("|T" .. RAID_STAR .. ":12|t On your " .. colored("BIS list", "gold"))
-    place(f.bisLine, h.hasBis(core.myGUID(), info.id))
+    place(f.bisLine, not d.nobis and h.hasBis(core.myGUID(), info.id))
     if #d.mods > 0 then
       f.bonusLine.fs:SetText("Your roll gets " .. colored((d.modTotal >= 0 and "+" or "-") .. math.abs(d.modTotal), d.modTotal >= 0 and "on" or "warn")
         .. ": " .. rules.modText(d.mods))
@@ -611,13 +714,20 @@ function build.popup()
     local slot = rules.slot(info) or "this slot"
     f.lockLine.fs:SetText(colored("Locked: ", "warn") .. "you already won a BIS " .. slot .. " this raid, so you can't roll BIS on it again. Main spec and off spec are still open.")
     f.lockLine:SetHeight(d.locked and 42 or 28)
-    place(f.lockLine, d.locked or false)
+    place(f.lockLine, (d.locked and not d.nobis) or false)
     y = y - 4
     local left = d.ends - GetTime()
     local open = left > 0 and not d.answer
-    for i, b in ipairs(f.buttons) do
+    local shownButtons = {}
+    for _, b in ipairs(f.buttons) do
+      b:SetShown(not (b.tier == "BIS" and d.nobis))
+      if b:IsShown() then shownButtons[#shownButtons + 1] = b end
+    end
+    local w = (inner - 6 * (#shownButtons - 1)) / #shownButtons
+    for i, b in ipairs(shownButtons) do
       b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", pad + (i - 1) * (bw + 6), y)
+      b:SetWidth(w)
+      b:SetPoint("TOPLEFT", pad + (i - 1) * (w + 6), y)
       b:SetEnabled(open and not (b.tier == "BIS" and d.locked))
     end
     y = y - 40
@@ -641,7 +751,9 @@ function build.popup()
     local statusH = f.status:GetText() ~= "" and 22 or 0
     f.foot:ClearAllPoints()
     f.foot:SetPoint("TOPLEFT", pad, y - statusH)
-    f:SetHeight(-(y - statusH) + 44 + f.inset)
+    f.picksBtn:ClearAllPoints()
+    f.picksBtn:SetPoint("TOPLEFT", pad, y - statusH - 46)
+    f:SetHeight(-(y - statusH) + 44 + 30 + f.inset)
   end
   f:SetScript("OnUpdate", function(self)
     local d = rolls.incoming

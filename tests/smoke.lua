@@ -681,6 +681,111 @@ step("the Murloc Derby: the leader's switch for the raid, and each player's own"
   ns.window.show("look", true)
 end)
 
+step("auto chat rounds, BIS mode off, and the snapshots everyone watches", function()
+  local core, rolls = ns.core, ns.rolls
+  inRaid({ { "Tester", 2, "WARRIOR", "Player-1-00000001" }, { "Bob", 0, "PRIEST", "Player-1-0000000B" },
+    { "Carl", 0, "WARRIOR", "Player-1-0000000C" } })
+  -- auto rounds: Carl has no addon, so the rounds run by themselves
+  rolls.addItem("item:19145", "added by hand")
+  local c0 = #sentChat
+  rolls.start(#rolls.session().items)
+  local r = rolls.current
+  core.receive("V!~Player-1-0000000B~0.1.0", "RAID", "Bob")
+  runTimers() -- the addon check and the 4 s wait
+  assert(r.auto and r.round == "BIS", "the rounds didn't start by themselves: " .. tostring(r.round))
+  assert(sentChat[c0 + 1] and sentChat[c0 + 1].text:match("^Roll for BIS for .*: /roll now") and sentChat[c0 + 1].channel == "RAID_WARNING",
+    "no raid warning: " .. tostring(sentChat[c0 + 1] and sentChat[c0 + 1].text))
+  rolls.endRound()
+  assert(r.round == "MS" and r.auto, "MS didn't follow")
+  assert(sentChat[#sentChat].text:match("^Roll for MS for "), "no MS warning")
+  fire("CHAT_MSG_SYSTEM", "Carl rolls 33 (1-100)")
+  assert(r.answers["Player-1-0000000C"].tier == "MS", "Carl's roll not in the MS round")
+  core.receive("A~Player-1-0000000B~" .. r.id .. "~OS", "RAID", "Bob")
+  fire("CHAT_MSG_SYSTEM", "Bob rolls 81 (1-100)")
+  -- the snapshot that goes out
+  local a0 = #sentAddon
+  runTimers()
+  runAll(4)
+  local snap
+  for i = a0 + 1, #sentAddon do if sentAddon[i].msg:match("^S~") then snap = sentAddon[i].msg end end
+  assert(snap and snap:match("Carl:WARRIOR:MS:33:") and snap:match("Bob:PRIEST:OS:81:"), "snapshot: " .. tostring(snap))
+  rolls.startRound("OS") -- by hand: the automatic rounds stop
+  assert(not r.auto, "a round by hand didn't stop the auto rounds")
+  rolls.cancel()
+  runAll(4)
+
+  -- BIS mode off: no BIS in the popup, the rounds or the answers
+  core.db.profile.bisMode = false
+  a0 = #sentAddon
+  rolls.addItem("item:16853", "added by hand")
+  rolls.start(#rolls.session().items)
+  r = rolls.current
+  local o
+  for i = a0 + 1, #sentAddon do if sentAddon[i].msg:match("^O~") then o = sentAddon[i].msg end end
+  assert(o and o:match("~N$"), "O didn't say BIS mode is off: " .. tostring(o))
+  ns.ui.open("popup")
+  rolls.choose("BIS")
+  assert(not rolls.incoming.answer, "BIS accepted with BIS mode off")
+  runTimers()
+  assert(r.round == "MS", "with BIS mode off the rounds should start at MS: " .. tostring(r.round))
+  core.receive("A~Player-1-0000000B~" .. r.id .. "~BIS", "RAID", "Bob")
+  assert(r.answers["Player-1-0000000B"].tier == "MS", "a BIS answer counted with BIS mode off")
+  ns.ui.open("control")
+  rolls.cancel()
+  runAll(4)
+  core.db.profile.bisMode = true
+
+  -- a raider (no assist): watches the leader's roll in the simple list
+  inRaid({ { "Tester", 0, "WARRIOR", "Player-1-00000001" }, { "Lead", 2, "MAGE", "Player-1-000000AA" },
+    { "Bob", 0, "PRIEST", "Player-1-0000000B" } })
+  core.receive("O~Player-1-000000AA~777001~item:19145~30", "RAID", "Lead")
+  assert(rolls.watching and rolls.watching.id == "777001", "not watching")
+  assert(not shown("results"), "a raider got the full results")
+  core.receive("S~Player-1-000000AA~777001~3~1~2~4~MS~0~Bob:PRIEST:BIS:88:93:5/0/0:rl,Ashveil:MAGE:MS:71:71:0/0/0:", "RAID", "Lead")
+  assert(#rolls.watching.res.entries == 0, "half a snapshot was used")
+  core.receive("S~Player-1-000000AA~777001~3~2~2~4~MS~0~Kestrin:WARLOCK:MS:::0/0/0:,Nyra:PRIEST:PASS:::0/0/0:", "RAID", "Lead")
+  local res = rolls.watching.res
+  assert(#res.entries == 2 and res.entries[1].name == "Bob" and res.entries[1].regular, "snapshot not read")
+  assert(res.waiting[1] == "Kestrin" and res.passed[1] == "Nyra", "waiting / passed not read")
+  core.receive("S~Player-1-000000AA~777001~2~1~1~0~~0~Evil:MAGE:BIS:100:100:0/0/0:", "RAID", "Lead") -- an older one
+  assert(rolls.watching.res.entries[1].name == "Bob", "an older snapshot replaced a newer one")
+  core.receive("S~Player-9-0000BEEF~777001~9~1~1~0~~0~Evil:MAGE:BIS:100:100:0/0/0:", "RAID", "Stranger")
+  assert(rolls.watching.res.entries[1].name == "Bob", "a stranger's snapshot was taken")
+  ns.ui.open("picks")
+  assert(shown("picks"), "picks window not shown")
+  ns.ui.setTheme("spicy"); ns.ui.open("picks"); ns.ui.setTheme("classic")
+  core.receive("W~Player-1-000000AA~777001~item:19145~Bob~PRIEST~BIS~88~93~0~+5 regular", "RAID", "Lead")
+  runAll(3)
+  assert(rolls.watching.closed and rolls.watching.winner == "Bob", "the award didn't close the watched roll")
+  ns.ui.close("picks")
+
+  -- an assist: the leader's loot list and the whole results
+  UnitIsGroupAssistant = function() return true end
+  local s = rolls.session()
+  local n = #s.items
+  core.receive("I~Player-1-000000AA~Creature-0-1-2-3-4-5:1:item:17073~item:17073~dropped", "RAID", "Lead")
+  core.receive("I~Player-1-000000AA~Creature-0-1-2-3-4-5:1:item:17073~item:17073~dropped", "RAID", "Lead")
+  assert(#s.items == n + 1 and s.items[#s.items].item == "item:17073", "the leader's item didn't reach the assist once")
+  core.receive("I~Player-9-0000BEEF~~item:17065~dropped", "RAID", "Stranger")
+  assert(#s.items == n + 1, "a stranger's item was taken")
+  core.receive("O~Player-1-000000AA~777002~item:17073~30", "RAID", "Lead")
+  assert(s.items[#s.items].status == "rolling", "the assist's list doesn't show the roll")
+  assert(shown("results"), "the assist didn't get the results")
+  core.receive("S~Player-1-000000AA~777002~1~1~1~0~~0~Bob:PRIEST:MS:50:55:5/0/0:ra", "RAID", "Lead")
+  ns.ui.open("results")
+  local before = #ns.history.entries()
+  local a1 = #sentAddon
+  rolls.start(#s.items - 0) -- can't start a second roll while the leader's is open
+  assert(rolls.current == nil, "an assist started a roll over the leader's")
+  core.receive("W~Player-1-000000AA~777002~item:17073~Bob~PRIEST~MS~50~55~0~", "RAID", "Lead")
+  runAll(3)
+  assert(s.items[#s.items].status == "done" and s.items[#s.items].winnerName == "Bob", "the award didn't reach the assist's list")
+  assert(#ns.history.entries() == before, "the assist recorded history")
+  ns.window.show("loot", true)
+  UnitIsGroupAssistant = function() return false end
+  outOfRaid()
+end)
+
 if #errors > 0 then
   for _, e in ipairs(errors) do io.write("ERROR ", e, "\n") end
   failed = true

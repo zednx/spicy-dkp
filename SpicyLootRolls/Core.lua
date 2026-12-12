@@ -5,7 +5,7 @@ local core = {}
 ns.core = core
 ns.test = ns.test or { active = false }
 
-core.VERSION = "0.1.0"
+core.VERSION = "0.2.0"
 core.PREFIX = "SLR"
 core.SEP = "~"
 core.MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
@@ -19,6 +19,9 @@ local DEFAULTS = {
     sounds = {}, -- moment -> library key (Sounds.lua)
     minimap = { hide = false, angle = 205 },
     mods = { regular = true, badluck = true, tax = false, derby = true }, -- derby: the leader's, for the raid
+    bisMode = true, -- off: MS / OS / Disenchant only (no BIS button, round or notes)
+    autoRounds = true, -- players without the addon: the chat rounds run by themselves
+    assistView = true, -- as an assist, open the results when the leader starts a roll
     rollSeconds = 30,
     roundSeconds = 20,
     minQuality = 4, -- items of this quality and up go on the loot list by themselves
@@ -291,7 +294,7 @@ function core.send(channel, kind, ...)
 end
 
 -- What a group test sends to the group, and what it listens to from the group
-core.TEST_SENDS = { ["V?"] = true, O = true, M = true, C = true, W = true, D = true, T = true }
+core.TEST_SENDS = { ["V?"] = true, O = true, M = true, C = true, W = true, D = true, T = true, S = true }
 core.TEST_HEARS = { ["V!"] = true, A = true }
 
 function core.sendRaw(channel, msg)

@@ -6,6 +6,17 @@ ns.patchNotes = notes
 
 notes.list = {
   {
+    version = "0.2.0",
+    new = {
+      { "Assists", "Raid assists see the leader's loot list and the whole results of every roll as it happens." },
+      { "Who picked what", "Everyone with the addon can see each roll's picks: the button on the roll popup." },
+      { "Auto rounds", "Players without the addon get raid warnings by themselves: Roll for BIS, then MS, then OS." },
+      { "BIS mode", "Turn BIS off in the Rolls settings for plain Main spec / Off spec / Disenchant rolls." },
+      { "Murloc Derby", "The leader can turn it off for the raid, and you for yourself (the Look page)." },
+    },
+    fixed = {},
+  },
+  {
     version = "0.1.0",
     new = {
       { "The window", "/slr or the minimap button: a home page that explains it all, tonight's loot, your BIS list, the records and the settings." },
@@ -15,7 +26,7 @@ notes.list = {
       { "Results", "Ranked by tier, then flags, then total. Regulars highlighted; other armor types, earlier BIS wins and BIS already won tonight flagged." },
       { "Modifiers", "Regular +5, bad luck +5 per lost roll on the same item, winner tax -5 per win tonight. Switch each on or off per raid." },
       { "BIS lists", "Mark your BIS items (/slr bis); the leader sees them. One BIS win per slot per raid." },
-      { "The Murloc Derby", "When an item is handed out, the top rolls race as murlocs, then the winner is revealed. The leader can turn it off for the raid, and you for yourself." },
+      { "The Murloc Derby", "When an item is handed out, the top rolls race as murlocs, then the winner is revealed." },
       { "Sounds", "Pick a sound for each moment from a dropdown, and play it: the game's own, or a Spicy stinger." },
       { "Records", "Every raid (where, who came, who got what), the loot history shared with the guild, and the raiders: nights in the last 4 weeks and items won." },
       { "Test mode", "/slr test: a fake raid with fake players, to try everything solo. Lead a group and your real players join in: they get the test rolls and the Derby, and nothing is saved." },

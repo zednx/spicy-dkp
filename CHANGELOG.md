@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.0
+
+- **Assists see what the leader sees:** the leader's loot list (items added, rolling, won, disenchanted) and the whole results of every roll, live: picks, rolls, bonuses, flags and the suggestion. Turn it off under Rolls settings.
+- **Who picked what:** everyone with the addon can open a simple list of each roll's picks and rolls (the "Who picked what" button on the roll popup).
+- **Chat rounds run by themselves:** when someone in the raid has no addon, starting a roll posts a raid warning "Roll for BIS for [item]", then MS, then OS. End a round to go to the next; start one by hand and they stop. A switch in the Rolls settings.
+- **BIS mode:** a switch in the Rolls settings. Off, rolls are just Main spec, Off spec and Disenchant: no BIS button, round or notes.
+- **Murloc Derby switches:** the raid leader can turn it off for the whole raid, and each player for themselves.
+
 ## v0.1.0
 
 First test build.
@@ -12,7 +20,7 @@ First test build.
 - **Results:** BIS > MS > OS, armor matching (someone who can wear heavier armor is flagged and placed after those who can't), BIS on that slot already won tonight, a BIS on that slot in the last 3 months, regulars, BIS lists. Officers can overrule.
 - **Session bonuses** the leader turns on per night: Regular +5, Bad luck +5 per earlier lost roll on the item, Winner tax -5 per item won tonight.
 - **BIS lists** players mark themselves, shared with the guild; **loot history** shared guild-wide (only accepted from officers and raid leaders).
-- **Murloc Derby:** the top rollers race as murlocs before the winner is revealed. The raid leader can turn it off for the raid, and each player for themselves.
+- **Murloc Derby:** the top rollers race as murlocs before the winner is revealed.
 - **Sounds** for opening a roll, counted rolls, rounds, the derby and the award: a dropdown for each, from game sounds and Spicy stingers.
 - **Test mode:** `/slr test` scenarios with a fake raid, so you can try everything solo. Started by the leader in a group, the group's real players join in: their addons get the rolls (marked TEST), their answers and `/roll`s count, and they see the Derby. Nobody's addon saves anything from it.
 - Classic WoW and Modern looks, a minimap button, and in-game patch notes (`/slr news`).

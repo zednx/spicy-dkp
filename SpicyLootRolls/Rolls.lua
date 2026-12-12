@@ -11,7 +11,11 @@
 --   W  id, item, winner, class, tier, roll, total, de, mods          an item is handed out
 --   D  id, "name:class:total,..."   the Derby's runners
 --   T  on|off, label        the leader started or stopped a group test
--- In a group test (Test.lua), O and W end with an extra "T" field: the group's players see a test roll.
+--   S  id, seq, part, parts, silent, round, tie, "name:CLASS:tier:roll:total:reg/bad/tax:codes,..."
+--                           a snapshot of the roll (who picked what), so everyone can watch it
+--   I  key, item, source    an item went on the loot list (to the raid's leader and assists)
+-- O's 6th field holds flags: "T" a group test (Test.lua), "N" BIS mode off (MS / OS only). W ends with
+-- an extra "T" field in a group test.
 local _, ns = ...
 local rolls = {}
 ns.rolls = rolls
@@ -93,7 +97,7 @@ function rolls.setMod(key, on)
 end
 
 -- Add an item to tonight's list. key: so the same drop isn't added twice.
-function rolls.addItem(text, source, key)
+function rolls.addItem(text, source, key, fromSync)
   local str = core.itemString(text) or (tonumber(text) and ("item:" .. tonumber(text)))
   if not str then return false end
   local s = rolls.newSession()
@@ -107,8 +111,35 @@ function rolls.addItem(text, source, key)
   end
   table.insert(s.items, { item = str, source = source, status = "new", t = core.now() })
   s.last = core.now()
+  -- the raid's leader and assists keep the same list
+  if not fromSync and not ns.test.active and IsInGroup() and core.canLead() then
+    core.send("GROUP", "I", key or "", str, core.safeText(source, 40) or "")
+  end
   core.fire("changed")
   return true
+end
+
+-- An item someone else (the leader or an assist) put on the list. Drops seen by both of us have the
+-- same key; for the rest, the same item still on the list counts as the same drop.
+core.msg.I = function(sender, f)
+  if ns.test.active or not core.canLead() or not core.canLead(sender.name) then return end
+  local key, item, source = core.safeText(f[3], 80), core.safeItemString(f[4]), core.safeText(f[5], 40)
+  if not item then return end
+  local s = rolls.newSession()
+  if not key or key == "" then
+    key = nil
+    for _, it in ipairs(s.items) do
+      if it.item == item and (it.status == "new" or it.status == "rolling") then return end
+    end
+  end
+  rolls.addItem(item, source or ("from " .. sender.name), key, true)
+end
+
+-- Our list's copy of an item someone else is rolling on or handed out
+local function listItem(str, statuses)
+  local s = rolls.session()
+  if not s or ns.test.active then return nil end
+  for _, it in ipairs(s.items) do if it.item == str and statuses[it.status] then return it end end
 end
 
 function rolls.removeItem(index)
@@ -279,11 +310,16 @@ function rolls.start(index)
   if not it then return end
   if not core.canLead() then core.chat("Only the raid leader or an assistant can start a roll.") return end
   if rolls.current then core.chat("Finish the open roll first.") return end
+  local w = rolls.watching
+  if w and not w.closed and not ns.test.active and GetTime() < w.ends + 120 then
+    core.chat(w.leader .. " has a roll open. Wait for it to be handed out.") return
+  end
   local info = core.itemInfo(it.item)
   local secs = core.db.profile.rollSeconds
   local r = {
     id = tostring(math.random(100000, 999999)), index = index, item = it.item, info = info, slot = rules.slot(info),
     opened = core.now(), ends = GetTime() + secs, secs = secs, answers = {}, rolls = {}, rounds = {},
+    nobis = core.db.profile.bisMode == false,
   }
   rolls.current = r
   it.status = "rolling"
@@ -299,7 +335,8 @@ function rolls.start(index)
   end
   h.markAttendance(guids)
   rolls.checkAddons()
-  if ns.test.active then core.send("GROUP", "O", r.id, it.item, secs, "T") else core.send("GROUP", "O", r.id, it.item, secs) end
+  local flags = (ns.test.active and "T" or "") .. (r.nobis and "N" or "")
+  core.send("GROUP", "O", r.id, it.item, secs, flags ~= "" and flags or nil)
   local list = {}
   local mine
   for _, m in ipairs(core.roster()) do
@@ -322,10 +359,35 @@ function rolls.start(index)
   end
   rolls.onOpen({ id = r.id, item = it.item, secs = secs, leader = core.myName(), mine = true,
     mods = mine and mine.mods or {}, modTotal = mine and mine.total or 0, locked = mine and mine.locked,
-    test = ns.test.active })
+    test = ns.test.active, nobis = r.nobis })
   core.fire("roll")
   core.fire("changed")
   if ns.test.active then ns.test.onOpen(r) end
+  -- players without the addon: the chat rounds run by themselves once the addon check is in
+  if core.db.profile.autoRounds ~= false then
+    C_Timer.After(4, function()
+      if rolls.current == r and not r.closed and not r.round and next(r.rounds) == nil and #rolls.missing() > 0 then
+        r.auto = true
+        rolls.startRound(rolls.nextRound(r), true)
+      end
+    end)
+  end
+end
+
+-- The chat rounds in order: BIS (unless BIS mode is off), main spec, off spec
+function rolls.roundOrder(r)
+  if r and r.nobis then return { "MS", "OS" } end
+  return { "BIS", "MS", "OS" }
+end
+function rolls.nextRound(r, after)
+  local order, seen = rolls.roundOrder(r), after == nil
+  for _, tier in ipairs(order) do
+    if seen and not r.rounds[tier] then return tier end
+    if tier == after then seen = true end
+  end
+end
+function rolls.stopAuto()
+  if rolls.current then rolls.current.auto = false; core.fire("roll") end
 end
 
 function rolls.answer(guid, tier)
@@ -333,6 +395,7 @@ function rolls.answer(guid, tier)
   if not r or r.closed or not guid then return end
   if r.answers[guid] and not r.answers[guid].chat then return end -- the first answer stands
   r.answers[guid] = { tier = tier, t = core.now() }
+  rolls.share()
   core.fire("roll")
 end
 
@@ -341,32 +404,44 @@ core.msg.A = function(sender, f)
   if not r or f[3] ~= r.id then return end
   local tier = f[4]
   if not (rules.TIER_RANK[tier] or tier == "PASS") then return end
+  if tier == "BIS" and r.nobis then tier = "MS" end
   local m = core.member(sender.name)
   if not m or (m.guid and m.guid ~= sender.guid) then return end
   rolls.answer(sender.guid, tier)
 end
 
 -- A chat round, for players without the addon: their /roll counts for this tier
-function rolls.startRound(tier)
+-- auto: started by the automatic rounds (a round the leader starts by hand stops them)
+function rolls.startRound(tier, auto)
   local r = rolls.current
   if not r or not rules.TIER_RANK[tier] then return end
+  if not auto then r.auto = false end
   if r.round then r.rounds[r.round] = "done" end
   r.round, r.rounds[tier] = tier, "open"
   local secs = core.db.profile.roundSeconds
   r.roundEnds = GetTime() + secs
-  rolls.post(string.format("%s roll for %s: /roll now, %d seconds.", rules.TIER_SHOUT[tier], r.info.link, secs), true)
+  rolls.post(string.format("Roll for %s for %s: /roll now (%d sec).", tier, r.info.link, secs), true)
   core.sound("round")
   C_Timer.After(secs, function()
     if rolls.current == r and r.round == tier then rolls.endRound() end
   end)
   if ns.test.active then ns.test.onRound(r, tier) end
+  rolls.share()
   core.fire("roll")
 end
 
+-- End the open round; with the automatic rounds on, the next one starts
 function rolls.endRound()
   local r = rolls.current
   if not r or not r.round then return end
-  r.rounds[r.round], r.round = "done", nil
+  local tier = r.round
+  r.rounds[tier], r.round = "done", nil
+  if r.auto and not r.closed then
+    local nxt = rolls.nextRound(r, tier)
+    if nxt then rolls.startRound(nxt, true) return end
+    r.auto = false
+  end
+  rolls.share()
   core.fire("roll")
 end
 
@@ -393,6 +468,7 @@ function rolls.onSystem(text)
   local answered = r.answers[m.guid]
   if not answered and r.round then r.answers[m.guid] = { tier = r.round, chat = true, t = core.now() } end
   r.rolls[m.guid] = { roll = n, chat = not answered }
+  rolls.share()
   core.fire("roll")
 end
 core.on("CHAT_MSG_SYSTEM", function(text) rolls.onSystem(text) end)
@@ -423,7 +499,7 @@ function rolls.results(r)
         end
       end
       if m.guild and h.isRegular(g) then e.regular = true; table.insert(e.notes, "Regular") end
-      if h.hasBis(g, r.info.id) then table.insert(e.notes, "On BIS list") end
+      if not r.nobis and h.hasBis(g, r.info.id) then table.insert(e.notes, "On BIS list") end
       if rr.chat then table.insert(e.notes, "/roll in chat") end
       if not m.guild then table.insert(e.notes, "Pug") end
       res.entries[#res.entries + 1] = e
@@ -561,7 +637,14 @@ core.msg.O = function(sender, f)
   if not core.canLead(sender.name) then return end
   local id, item, secs = core.safeText(f[3], 10), core.safeItemString(f[4]), core.safeNumber(f[5], 5, 180)
   if not (id and item and secs) then return end
-  rolls.onOpen({ id = id, item = item, secs = secs, leader = sender.name, test = f[6] == "T" })
+  local flags = tostring(f[6] or "")
+  local test, nobis = flags:find("T") ~= nil, flags:find("N") ~= nil
+  rolls.onOpen({ id = id, item = item, secs = secs, leader = sender.name, test = test, nobis = nobis })
+  rolls.watch(id, item, secs, sender.name, test, nobis)
+  if not test then
+    local it = listItem(item, { new = true })
+    if it then it.status = "rolling"; it.byOther = sender.name; core.fire("changed") end
+  end
 end
 
 -- A leader's group test starting or stopping: say so, and close its popup when it stops
@@ -578,6 +661,8 @@ core.msg.T = function(sender, f)
     rolls.testBy = nil
     local inc = rolls.incoming
     if inc and inc.test and inc.leader == sender.name then rolls.incoming = nil; core.fire("popup") end
+    local w = rolls.watching
+    if w and w.test and w.leader == sender.name then rolls.watching = nil; core.fire("roll") end
   end
 end
 
@@ -603,13 +688,22 @@ end
 core.msg.C = function(sender, f)
   local inc = rolls.incoming
   if inc and inc.id == f[3] and inc.leader == sender.name then rolls.incoming = nil; core.fire("popup") end
+  local w = rolls.watching
+  if w and w.id == f[3] and w.leader == sender.name then
+    if not w.test then
+      local it = listItem(w.item, { rolling = true })
+      if it then it.status, it.byOther = "new", nil; core.fire("changed") end
+    end
+    rolls.watching = nil
+    core.fire("roll")
+  end
 end
 
 -- Our choice in the popup
 function rolls.choose(tier)
   local inc = rolls.incoming
   if not inc or inc.answer then return end
-  if tier == "BIS" and inc.locked then return end
+  if tier == "BIS" and (inc.locked or inc.nobis) then return end
   inc.answer = tier
   if inc.mine then rolls.answer(core.myGUID(), tier) else core.send("GROUP", "A", inc.id, tier) end
   if tier ~= "PASS" then
@@ -640,6 +734,23 @@ core.msg.W = function(sender, f)
   if not item then return end
   local id = f[3]
   if rolls.incoming and rolls.incoming.id == id then rolls.incoming = nil; core.fire("popup") end
+  local w = rolls.watching
+  local winner, de = core.safeText(f[5], 40), f[10] == "1"
+  if w and w.id == id then
+    w.closed, w.winner, w.de = true, winner, de
+    core.fire("roll")
+  end
+  if f[12] ~= "T" then
+    local it = listItem(item, { rolling = true, new = true })
+    if it then
+      it.status, it.byOther = de and "de" or "done", nil
+      if not de then
+        it.winnerName, it.winnerClass = winner, core.safeText(f[6], 20)
+        it.tier, it.total = rules.TIER_RANK[f[7]] and f[7] or nil, core.safeNumber(f[9], -999, 999)
+      end
+      core.fire("changed")
+    end
+  end
   -- wait a moment for the runners (D comes right after W)
   C_Timer.After(0.6, function()
     rolls.onAward({
@@ -668,4 +779,139 @@ function rolls.onAward(d)
     core.chat(string.format("%s wins %s (%s %s%s).", d.winner, d.info and d.info.link or "the item",
       d.tier or "", tostring(d.total or ""), (d.mods and d.mods ~= "") and (", " .. d.mods) or "") .. tag)
   end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Watching a roll: the leader's addon sends a snapshot of who picked what (S) every so often, so
+-- assists see the whole results and everyone else a simple list of picks.
+-- ---------------------------------------------------------------------------------------------
+rolls.watching = nil -- { id, item, info, slot, leader, secs, ends, test, nobis, res, closed, winner, de }
+
+function rolls.watch(id, item, secs, leader, test, nobis)
+  local info = core.itemInfo(item)
+  rolls.watching = { id = id, item = item, info = info, slot = rules.slot(info), leader = leader, secs = secs,
+    ends = GetTime() + secs, test = test, nobis = nobis, parts = {},
+    res = { entries = {}, passed = {}, waiting = {}, silent = {}, silentCount = 0 } }
+  core.fire("roll")
+  -- assists see the whole roll, as the leader does
+  if core.canLead() and not ns.test.active and core.db.profile.assistView ~= false and ns.ui then ns.ui.open("results") end
+end
+
+-- The roll on screen: ours (we're running it) or the one we're watching
+function rolls.view()
+  local r = rolls.current
+  if r then return r, rolls.results(r), "lead" end
+  local w = rolls.watching
+  if w then return w, w.res, "watch" end
+end
+
+-- Codes in a snapshot entry: r regular, c /roll in chat, p pug, l on their BIS list, a can wear a
+-- heavier armor type, k BIS on that slot already won tonight, e a BIS on that slot in the last 3 months
+local pending = false
+local seq = 0
+local function packEntry(e)
+  local v = { regular = 0, ["bad luck"] = 0, tax = 0 }
+  for _, x in ipairs(e.mods or {}) do v[x.label] = x.value end
+  local codes = (e.regular and "r" or "") .. (e.chat and "c" or "")
+  for _, n in ipairs(e.notes or {}) do
+    if n == "Pug" then codes = codes .. "p" elseif n == "On BIS list" then codes = codes .. "l" end
+  end
+  for _, fl in ipairs(e.flags or {}) do
+    if fl:match("^Can wear") then codes = codes .. "a"
+    elseif fl:match("tonight") then codes = codes .. "k"
+    elseif fl:match("^Won a BIS") then codes = codes .. "e" end
+  end
+  return table.concat({ e.name, e.class or "", e.tier or "?", e.roll or "", e.total or "",
+    v.regular .. "/" .. v["bad luck"] .. "/" .. v.tax, codes }, ":")
+end
+
+function rolls.sendSnapshot()
+  pending = false
+  local r = rolls.current
+  if not r or r.closed or not IsInGroup() then return end
+  local res = rolls.results(r)
+  local list = {}
+  for _, e in ipairs(res.entries) do list[#list + 1] = packEntry(e) end
+  for _, name in ipairs(res.waiting) do
+    local m = core.member(name)
+    list[#list + 1] = packEntry({ name = name, class = m and m.class, tier = (m and r.answers[m.guid] or {}).tier })
+  end
+  for _, name in ipairs(res.passed) do
+    local m = core.member(name)
+    list[#list + 1] = packEntry({ name = name, class = m and m.class, tier = "PASS" })
+  end
+  seq = seq + 1
+  local per = 5
+  local parts = math.max(1, math.ceil(#list / per))
+  for part = 1, parts do
+    local chunk = {}
+    for i = (part - 1) * per + 1, math.min(#list, part * per) do chunk[#chunk + 1] = list[i] end
+    local mySeq = seq
+    h.later(function()
+      core.send("GROUP", "S", r.id, mySeq, part, parts, #res.silent, r.round or "", res.tie and 1 or 0, table.concat(chunk, ","))
+    end)
+  end
+end
+
+-- Something changed in our roll: a snapshot goes out shortly (at most one every 2 seconds)
+function rolls.share()
+  if pending or not IsInGroup() then return end
+  pending = true
+  C_Timer.After(2, rolls.sendSnapshot)
+end
+
+core.msg.S = function(sender, f)
+  local w = rolls.watching
+  if not w or w.id ~= f[3] or w.leader ~= sender.name then return end
+  local sq, part, parts = core.safeNumber(f[4], 1, 1e9), core.safeNumber(f[5], 1, 20), core.safeNumber(f[6], 1, 20)
+  if not (sq and part and parts) or part > parts then return end
+  if w.seq and sq < w.seq then return end
+  if w.seq ~= sq then w.seq, w.parts = sq, {} end
+  local entries = {}
+  for entry in tostring(f[10] or ""):gmatch("[^,]+") do
+    local name, class, tier, roll, total, reg, bad, tax, codes =
+      entry:match("^([^:]+):(%u*):([%u%?]+):(%d*):(%-?%d*):(%-?%d+)/(%-?%d+)/(%-?%d+):(%l*)$")
+    name = core.safeText(name, 30)
+    if name and #entries < 8 then
+      entries[#entries + 1] = { name = name, class = class ~= "" and class or nil, tier = tier,
+        roll = tonumber(roll), total = tonumber(total), reg = tonumber(reg), bad = tonumber(bad), tax = tonumber(tax), codes = codes }
+    end
+  end
+  w.parts[part] = entries
+  w.silentCount = core.safeNumber(f[7], 0, 40) or 0
+  w.round = rules.TIER_RANK[f[8]] and f[8] or nil
+  w.tie = f[9] == "1"
+  for i = 1, parts do if not w.parts[i] then return end end -- wait for the rest
+  -- every part is in: the new picture
+  local res = { entries = {}, passed = {}, waiting = {}, silent = {}, silentCount = w.silentCount, tie = w.tie }
+  for i = 1, parts do
+    for _, x in ipairs(w.parts[i]) do
+      if x.tier == "PASS" then res.passed[#res.passed + 1] = x.name
+      elseif not x.roll then res.waiting[#res.waiting + 1] = x.name
+      else
+        local e = { name = x.name, class = x.class, tier = x.tier, roll = x.roll, total = x.total or x.roll, mods = {},
+          flags = {}, notes = {}, armor = rules.armorLabel(x.class), chat = x.codes:find("c") ~= nil, regular = x.codes:find("r") ~= nil }
+        for _, m in ipairs({ { x.reg, "regular" }, { x.bad, "bad luck" }, { x.tax, "tax" } }) do
+          if m[1] and m[1] ~= 0 then e.mods[#e.mods + 1] = { value = m[1], label = m[2] } end
+        end
+        local slot = w.slot or "slot"
+        for c in x.codes:gmatch("%l") do
+          if c == "a" then e.flags[#e.flags + 1] = "Can wear " .. (rules.crossArmor(w.info, x.class) or "heavier armor")
+          elseif c == "k" then e.flags[#e.flags + 1] = "BIS " .. slot .. " already won tonight"
+          elseif c == "e" then e.flags[#e.flags + 1] = "Won a BIS " .. slot .. " lately"
+          elseif c == "r" then e.notes[#e.notes + 1] = "Regular"
+          elseif c == "l" then e.notes[#e.notes + 1] = "On BIS list"
+          elseif c == "c" then e.notes[#e.notes + 1] = "/roll in chat"
+          elseif c == "p" then e.notes[#e.notes + 1] = "Pug" end
+        end
+        res.entries[#res.entries + 1] = e
+      end
+    end
+  end
+  -- who's still rolling: their pick, for the simple list
+  res.waitingTiers = {}
+  for i = 1, parts do for _, x in ipairs(w.parts[i]) do if x.tier ~= "PASS" and not x.roll then res.waitingTiers[x.name] = x.tier end end end
+  res.suggested = res.entries[1]
+  w.res = res
+  core.fire("roll")
 end

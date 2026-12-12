@@ -271,17 +271,21 @@ end, build = function()
     r.start:SetPoint("RIGHT", -2, 0)
     r.x = K.makeButton(r, "x", function() rolls.removeItem(r.index) end, "ghost", 26, 26)
     r.x:SetPoint("RIGHT", r.start, "LEFT", -6, 0)
-    r.open = K.makeButton(r, "Open", function() ns.ui.open("control"); ns.ui.open("results") end, "secondary", 70, 26)
+    r.open = K.makeButton(r, "Open", function()
+      if rolls.current then ns.ui.open("control") end
+      ns.ui.open("results")
+    end, "secondary", 70, 26)
     r.open:SetPoint("RIGHT", -2, 0)
     r:SetScript("OnUpdate", function(self, el)
       self.acc = (self.acc or 0) + el
       if self.acc < 0.5 or not self.rolling then return end
       self.acc = 0
-      local cur = rolls.current
+      local cur, res = rolls.view()
       local answered = 0
-      if cur then for _ in pairs(cur.answers) do answered = answered + 1 end end
+      if res then answered = #res.entries + #res.passed + #res.waiting end
       local left = cur and (cur.ends - GetTime()) or 0
-      self.right:SetText(col("Rolling · " .. (left > 0 and clock(left) or "open") .. " · " .. answered .. "/" .. #core.roster(), C.on))
+      local by = self.byOther and (" · " .. self.byOther) or ""
+      self.right:SetText(col("Rolling" .. by .. " · " .. (left > 0 and clock(left) or "open") .. " · " .. answered .. "/" .. #core.roster(), C.on))
     end)
     return r
   end, function(r, it, width, i)
@@ -296,6 +300,7 @@ end, build = function()
       for _, m in ipairs(roster) do if m.guid and h.hasBis(m.guid, info.id) then n = n + 1 end end
       bisCounts[info.id] = n
     end
+    if core.db.profile.bisMode == false then n = 0 end
     r.sub:SetText((desc ~= "" and (desc .. " · ") or "") .. (it.source or "") .. (n > 0 and ("  " .. gold("BIS for " .. n)) or ""))
     r.name:SetWidth(width - 220)
     r.sub:SetWidth(width - 220)
@@ -306,13 +311,15 @@ end, build = function()
     if it.status == "new" then
       if leader then
         r.start:Show(); r.x:Show(); r.right:Hide()
-        r.start:SetAlpha(rolls.current and 0.45 or 1)
-        r.start:SetEnabled(rolls.current == nil)
+        local busy = rolls.current or (rolls.watching and not rolls.watching.closed)
+        r.start:SetAlpha(busy and 0.45 or 1)
+        r.start:SetEnabled(not busy)
       else
         r.right:SetText("Waiting")
       end
     elseif it.status == "rolling" then
       r.rolling = true
+      r.byOther = it.byOther
       r.acc = 1
       r.open:Show()
       r.right:ClearAllPoints()
@@ -520,6 +527,10 @@ PAGE[#PAGE + 1] = { id = "rolls", label = "Rolls", build = function()
     { "derby", "The Murloc Derby", "The award race for everyone in the raid. Off: everyone gets a chat line instead." } }) do
     bonus:add(K.toggle(m[2], m[3], function() return p.mods[m[1]] end, function(v) p.mods[m[1]] = v end), 1)
   end
+  local how = K.newCard("How rolls work")
+  how:add(ptoggle("bisMode", "BIS mode", "Players can roll BIS, ahead of main spec. Off: just Main spec, Off spec and Disenchant (no BIS button, round or notes)."), 1)
+  how:add(ptoggle("autoRounds", "Chat rounds run by themselves", "When someone in the raid doesn't have the addon, a roll starts the rounds for them: a raid warning \"Roll for BIS for [item]\", then MS, then OS."), 1)
+  how:add(ptoggle("assistView", "As an assist, show me the results", "When the leader starts a roll, open the whole results for you too (who picked what, the bonuses and flags)."), 1)
   local timing = K.newCard("Timers")
   timing:add(K.slider("Seconds to answer the popup", 10, 120, 5, function() return p.rollSeconds end, function(v) p.rollSeconds = v end), 0.5)
   timing:add(K.slider("Seconds per chat round", 10, 60, 5, function() return p.roundSeconds end, function(v) p.roundSeconds = v end), 0.5)
@@ -528,7 +539,7 @@ PAGE[#PAGE + 1] = { id = "rolls", label = "Rolls", build = function()
     { 3, 4, 5 }, function() return p.minQuality end, function(v) p.minQuality = v end), 1)
   local share = K.newCard("Sharing")
   share:add(ptoggle("shareGuild", "Share with the guild", "Loot history, attendance and BIS lists. Off: nothing is sent to the guild."), 1)
-  return { bonus, timing, list, share }
+  return { how, bonus, timing, list, share }
 end }
 
 -- Settings: sounds

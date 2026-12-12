@@ -5,7 +5,8 @@
 -- sound, look, test, about, news; page:<id>+test in a test raid), and the roll windows in a test
 -- raid (/slr test rolls): raid (control, results and the popup together), control, results, popup,
 -- derby (the race part way), derby:end (the winner revealed); popup:lock (BIS already won tonight),
--- results:pug (chat rounds), popup:raider (a raider's popup in the leader's group test). Add "@modern" for the roll windows' Modern look.
+-- results:pug (chat rounds), popup:raider (a raider's popup in the leader's group test), popup:nobis
+-- (BIS mode off), picks (a raider's "who picked what"), results:assist (an assist watching the roll). Add "@modern" for the roll windows' Modern look.
 -- clicks: object ids to click, in turn, after the screen opens ("12,340"): the preview's
 -- interactivity (the same run replayed, then those clicks: ids come out the same every time)
 local screen, out, tall, clicks = arg[1] or "raid", arg[2] or "scene.json", arg[3] == "tall", arg[4] or ""
@@ -114,23 +115,31 @@ function PREVIEW.run(env)
 		settle()
 		only()
 		if tall then ns.window.frame:SetHeight(H / 0.85 - 40); ns.window.show(id ~= "" and id or "home", true) end
-	elseif shown == "popup:raider" then
-		-- a raider's popup in the leader's group test
+	elseif shown == "popup:raider" or shown == "popup:nobis" or shown == "picks" or shown == "results:assist" then
+		-- a raider (or an assist) watching the leader's roll: popup:raider in a group test,
+		-- popup:nobis with BIS mode off, picks (who picked what), results:assist
 		IsInGroup = function() return true end
 		IsInRaid = function() return true end
 		UnitIsGroupLeader = function(unit) return unit ~= "player" end
+		UnitIsGroupAssistant = function() return shown == "results:assist" end
 		GetRaidRosterInfo = function(i)
 			if i == 1 then return "Tester", 0, 1, 60, "Warrior", "WARRIOR", "Molten Core", true end
 			if i == 2 then return "Lead", 2, 1, 60, "Mage", "MAGE", "Molten Core", true end
 		end
-		ns.core.receive("T~Player-1-000000AA~on~Fake players answer and roll.", "RAID", "Lead")
-		ns.core.receive("O~Player-1-000000AA~555111~item:19145~30~T", "RAID", "Lead")
+		local flags = shown == "popup:raider" and "~T" or shown == "popup:nobis" and "~N" or ""
+		if shown == "popup:raider" then ns.core.receive("T~Player-1-000000AA~on~Fake players answer and roll.", "RAID", "Lead") end
+		ns.core.receive("O~Player-1-000000AA~555111~item:19145~30" .. flags, "RAID", "Lead")
 		ns.core.receive("M~Player-1-000000AA~555111~1~1~Player-1-00000001:5:5:0:0:0", "RAID", "Lead")
+		ns.core.receive("S~Player-1-000000AA~555111~1~1~2~6~MS~0~Ashveil:MAGE:BIS:71:81:5/5/0:rl,Brannoc:PALADIN:BIS:92:92:0/0/0:al,"
+			.. "Nyra:PRIEST:BIS:88:88:0/0/0:el,Lirael:PRIEST:MS:58:73:5/10/0:r,Kestrin:WARLOCK:MS:61:61:0/0/0:cp", "RAID", "Lead")
+		ns.core.receive("S~Player-1-000000AA~555111~1~2~2~6~MS~0~Tamsin:WARLOCK:MS:52:57:5/0/0:r,Dorn:DRUID:OS:::0/0/0:,"
+			.. "Mirrin:SHAMAN:PASS:::0/0/0:,Quell:ROGUE:PASS:::0/0/0:", "RAID", "Lead")
 		settle()
 		ns.window.hide()
-		ui.open("popup")
-		only("popup")
-		place(ui.windows.popup, "CENTER", 0, 0)
+		local key = shown == "picks" and "picks" or shown == "results:assist" and "results" or "popup"
+		ui.open(key)
+		only(key)
+		place(ui.windows[key], "CENTER", 0, 0)
 	elseif kind == "raid" or kind == "control" or kind == "results" or kind == "popup" then
 		test.start(name ~= "" and name or "rolls")
 		settle()
